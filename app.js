@@ -1,165 +1,108 @@
-/* ==========================================
-   State & App Management
-   ========================================== */
-let currentTab = 'home';
-let isDarkMode = false;
-let showGridAxis = true;
+// Globale foutafhandeling zodat de app stabiel blijft
+window.addEventListener('error', (e) => {
+    console.warn('Afgevangen melding:', e.message);
+});
 
-const CM_TO_PX = 30; // 1 cm = 30 pixels
+// =====================================================================
+// 1. LANDINGSPAGINA & HOOFDNAVIGATIE
+// =====================================================================
+let currentView = 'dashboard';
+let userXP = 120;
+let studyStreak = 2;
+let totalGamePoints = 0.0;
+let subwayBestCoins = 0;
+const TARGET_POINTS_FOR_SUBWAY = 10.0;
 
-/* --- Passer State --- */
-let compassRadius = 120; // 4.0 cm = 120 px
-let compassColor = '#0284c7';
-let compassThickness = 3;
-let isAnchored = false;
-let anchorX = 0;
-let anchorY = 0;
-let mouseX = 0;
-let mouseY = 0;
-let isDrawing = false;
-let lastAngle = null;
-let passerZoom = 1.0;
-
-let drawnCanvas = document.createElement('canvas');
-let drawnCtx = drawnCanvas.getContext('2d');
-
-/* --- Geodriehoek & Liniaal State --- */
-let rulerZoom = 1.0;
-let geoX = 300;
-let geoY = 250;
-let geoAngle = 0;
-let geoScale = 1.0;
-let rulerColor = '#0284c7';
-let rulerThickness = 3;
-let rulerToolMode = 'line';
-
-let isDraggingGeo = false;
-let dragOffsetX = 0;
-let dragOffsetY = 0;
-
-let isDrawingRuler = false;
-let rulerStartPos = null;
-let rulerCurrentPos = null;
-let freePoints = [];
-
-let rulerDrawnCanvas = document.createElement('canvas');
-let rulerDrawnCtx = rulerDrawnCanvas.getContext('2d');
-
-/* ==========================================
-   Landing Page <-> App Navigation
-   ========================================== */
-function enterFiowisApp(targetTab = 'home') {
-    console.log('enterFiowisApp wordt geladen')
-    const landing = document.getElementById('landingPage');
+function enterFiowisApp(targetView = 'dashboard') {
+    document.getElementById('landingPage').classList.add('hidden');
     const appShell = document.getElementById('appShell');
-
-    if (landing) {
-        landing.classList.add('hidden');
-        landing.style.display = 'none';
-    }
-
-    if (appShell) {
-        appShell.classList.remove('hidden');
-        appShell.classList.add('flex');
-        appShell.style.display = 'flex';
-    }
-
-    window.scrollTo(0, 0);
-
-    try {
-        history.replaceState(null, '', '#app');
-    } catch (e) {}
-
-    requestAnimationFrame(() => {
-        switchTab(targetTab || 'home');
-    });
+    appShell.classList.remove('hidden');
+    appShell.classList.add('flex');
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    navigateTo(targetView);
 }
 
 function showLandingPage() {
-    const landing = document.getElementById('landingPage');
+    stopQuestionTimer();
+    stopSubwayRunner();
     const appShell = document.getElementById('appShell');
+    appShell.classList.add('hidden');
+    appShell.classList.remove('flex');
+    document.getElementById('landingPage').classList.remove('hidden');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 
-    if (appShell) {
-        appShell.classList.add('hidden');
-        appShell.classList.remove('flex');
-        appShell.style.display = 'none';
-    }
-
-    if (landing) {
-        landing.classList.remove('hidden');
-        landing.style.display = 'flex';
-    }
-
-    window.scrollTo(0, 0);
-
+function navigateTo(viewName) {
     try {
-        history.replaceState(null, '', window.location.pathname + window.location.search);
-    } catch (e) {}
-}
+        currentView = viewName;
 
-window.enterFiowisApp = enterFiowisApp;
-window.showLandingPage = showLandingPage;
+        ['dashboard', 'opdrachten', 'tools', '3d', 'gamen', 'pomodoro'].forEach(v => {
+            const el = document.getElementById(`view-${v}`);
+            if (el) el.classList.add('hidden');
+        });
 
-/* ==========================================
-   Tab Navigation & Theme
-   ========================================== */
-function switchTab(tabId) {
-    const panels = ['home', 'passer', '3dshapes', 'liniaal', 'grafiek', 'vormen', 'game', 'pomodoro'];
-    
-    panels.forEach(p => {
-        const el = document.getElementById(`panel-${p}`);
-        if (el) {
-            el.classList.add('hidden');
-            el.classList.remove('flex');
+        const target = document.getElementById(`view-${viewName}`);
+        if (target) target.classList.remove('hidden');
+
+        // Update desktop navigatie-pills
+        document.querySelectorAll('.nav-pill').forEach(btn => {
+            btn.classList.remove('bg-fiowis-primary', 'text-white');
+            btn.classList.add('text-gray-300');
+        });
+        const activeNav = document.getElementById(`nav-btn-${viewName}`);
+        if (activeNav) {
+            activeNav.classList.add('bg-fiowis-primary', 'text-white');
+            activeNav.classList.remove('text-gray-300');
         }
-        
-        const tabBtn = document.getElementById(`tab-${p}`);
-        if (tabBtn) {
-            tabBtn.classList.remove('border-sky-600', 'text-sky-600', 'dark:text-sky-400', 'font-semibold');
-            tabBtn.classList.add('border-transparent', 'text-slate-500');
+
+        // Update mobiele navigatie-pills
+        document.querySelectorAll('.m-nav-pill').forEach(btn => {
+            btn.classList.remove('bg-fiowis-primary', 'text-white');
+            btn.classList.add('text-gray-300');
+        });
+        const activeMNav = document.getElementById(`m-nav-${viewName}`);
+        if (activeMNav) {
+            activeMNav.classList.add('bg-fiowis-primary', 'text-white');
+            activeMNav.classList.remove('text-gray-300');
         }
-    });
 
-    const activePanel = document.getElementById(`panel-${tabId}`);
-    if (activePanel) {
-        activePanel.classList.remove('hidden');
-        if (['passer', 'liniaal', '3dshapes', 'grafiek'].includes(tabId)) {
-            activePanel.classList.add('flex');
+        if (viewName === 'tools') {
+            closeAllToolWidgets();
+            switchTool(currentToolTab || 'passer');
         }
-    }
+        if (viewName === 'opdrachten') {
+            closeAllToolWidgets();
+        }
+        if (viewName === '3d') {
+            setTimeout(() => { init3DScene(); resize3DScene(); }, 30);
+        }
+        if (viewName === 'gamen') {
+            const subwayVisible = !document.getElementById('subway-game-wrapper')?.classList.contains('hidden');
+            if (!subwayVisible) {
+                openChapterSelection();
+            }
+        }
+        if (viewName !== 'gamen') {
+            stopQuestionTimer();
+            stopSubwayRunner();
+        }
 
-    const activeTabBtn = document.getElementById(`tab-${tabId}`);
-    if (activeTabBtn) {
-        activeTabBtn.classList.remove('border-transparent', 'text-slate-500');
-        activeTabBtn.classList.add('border-sky-600', 'text-sky-600', 'dark:text-sky-400', 'font-semibold');
-    }
-
-    currentTab = tabId;
-
-    requestAnimationFrame(() => {
-        if (tabId === 'passer') initCompassCanvas();
-        if (tabId === 'liniaal') initRulerCanvas();
-        if (tabId === '3dshapes') init3DScene();
-        if (tabId === 'grafiek') drawFunction();
-        if (tabId === 'game') startNewGame();
-    });
-}
-
-function toggleDarkMode() {
-    isDarkMode = !isDarkMode;
-    document.documentElement.classList.toggle('dark', isDarkMode);
-    const themeIcon = document.getElementById('themeIcon');
-    if (themeIcon) {
-        themeIcon.className = isDarkMode ? 'fa-solid fa-sun text-amber-400' : 'fa-solid fa-moon text-base';
-    }
-    if (scene) {
-        scene.background = new THREE.Color(isDarkMode ? 0x0f172a : 0x1e293b);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+        console.warn('Navigatiefout opgevangen:', err);
     }
 }
 
-function showModal(title, message) {
-    document.getElementById('modalTitle').innerText = title;
-    document.getElementById('modalMessage').innerText = message;
+function addXP(amount) {
+    userXP += amount;
+    const el = document.getElementById('header-xp');
+    if (el) el.textContent = `${userXP} XP`;
+}
+
+function showModal(title, message, iconClass = 'fa-solid fa-circle-info') {
+    document.getElementById('modalTitle').textContent = title;
+    document.getElementById('modalMessage').textContent = message;
+    document.getElementById('modalIcon').innerHTML = `<i class="${iconClass}"></i>`;
     document.getElementById('customModal').classList.remove('hidden');
 }
 
@@ -167,1526 +110,2521 @@ function closeModal() {
     document.getElementById('customModal').classList.add('hidden');
 }
 
-/* ==========================================
-   PASSER / COMPASS CANVAS LOGIC
-   ========================================== */
-function initCompassCanvas() {
-    const canvas = document.getElementById('compassCanvas');
-    if (!canvas) return;
-    const container = document.getElementById('canvasContainer');
-    if (!container) return;
-    
-    const width = container.clientWidth || 800;
-    const height = container.clientHeight || 500;
-
-    canvas.width = width;
-    canvas.height = height;
-
-    if (drawnCanvas.width !== width || drawnCanvas.height !== height) {
-        const tempCanvas = document.createElement('canvas');
-        tempCanvas.width = drawnCanvas.width || width;
-        tempCanvas.height = drawnCanvas.height || height;
-        const tempCtx = tempCanvas.getContext('2d');
-
-        if (drawnCanvas.width > 0 && drawnCanvas.height > 0) {
-            tempCtx.drawImage(drawnCanvas, 0, 0);
-        }
-
-        drawnCanvas.width = width;
-        drawnCanvas.height = height;
-
-        if (tempCanvas.width > 0 && tempCanvas.height > 0) {
-            drawnCtx.drawImage(tempCanvas, 0, 0);
-        }
-    }
-
-    if (!mouseX && !mouseY) {
-        mouseX = width / 2;
-        mouseY = height / 2;
-    }
-
-    setupCompassEventListeners();
-    renderCompass();
+function updateStreakUI() {
+    const badgeText = document.getElementById('streakCountText');
+    const detailText = document.getElementById('pomoStreakDetail');
+    if (badgeText) badgeText.textContent = `${studyStreak}d`;
+    if (detailText) detailText.textContent = `${studyStreak} dagen`;
 }
 
-function setupCompassEventListeners() {
-    const canvas = document.getElementById('compassCanvas');
-    if (!canvas || canvas.dataset.compassSetup) return;
-    canvas.dataset.compassSetup = 'true';
+// =====================================================================
+// 2. EXTRA OPDRACHTEN LOGICA
+// =====================================================================
+let currentPracticeCategory = 'algebra';
+let currentPracticeIndex = 0;
+let practiceScore = 0;
 
-    let initialPinchDistance = 0;
-    let initialPinchZoom = 1.0;
-    let isPinching = false;
-
-    function getTouchDistance(touch1, touch2) {
-        const dx = touch1.clientX - touch2.clientX;
-        const dy = touch1.clientY - touch2.clientY;
-        return Math.hypot(dx, dy);
-    }
-
-    function getPos(e) {
-        const rect = canvas.getBoundingClientRect();
-        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-        return {
-            x: (clientX - rect.left) / passerZoom,
-            y: (clientY - rect.top) / passerZoom
-        };
-    }
-
-    function handleMove(e) {
-        const pos = getPos(e);
-        mouseX = pos.x;
-        mouseY = pos.y;
-
-        const centerX = Math.floor(canvas.width / 2);
-        const centerY = Math.floor(canvas.height / 2);
-        const activeX = isAnchored ? anchorX : mouseX;
-        const activeY = isAnchored ? anchorY : mouseY;
-        const relXcm = ((activeX - centerX) / CM_TO_PX).toFixed(1);
-        const relYcm = ((centerY - activeY) / CM_TO_PX).toFixed(1);
-
-        const coordDisplay = document.getElementById('needleCoordDisplay');
-        if (coordDisplay) coordDisplay.innerText = `(${relXcm} cm, ${relYcm} cm)`;
-
-        if (isAnchored) {
-            const dx = mouseX - anchorX;
-            const dy = mouseY - anchorY;
-            let currentAngleDeg = Math.round((Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360);
-            const calcAngle = document.getElementById('calcAngle');
-            if (calcAngle) calcAngle.innerText = `${currentAngleDeg}°`;
-
-            if (isDrawing) {
-                const currentAngleRad = Math.atan2(dy, dx);
-                if (lastAngle !== null) {
-                    drawnCtx.beginPath();
-                    drawnCtx.arc(anchorX, anchorY, compassRadius, lastAngle, currentAngleRad, false);
-                    drawnCtx.strokeStyle = compassColor;
-                    drawnCtx.lineWidth = compassThickness;
-                    drawnCtx.lineCap = 'round';
-                    drawnCtx.stroke();
-                }
-                lastAngle = currentAngleRad;
-            }
+const PRACTICE_QUESTIONS = {
+    algebra: [
+        {
+            q: "Los op: 4x + 6 = 26",
+            hint: "Tip: Haal eerst 6 van beide kanten af.",
+            prefix: "x =",
+            ans: ["5"],
+            steps: [
+                "1. Haal 6 van beide kanten af: 4x = 26 − 6 = 20",
+                "2. Deel beide kanten door 4: x = 20 / 4",
+                "3. Antwoord: x = 5"
+            ]
+        },
+        {
+            q: "Werk de haakjes weg en herleid: 3(2x − 4) + 5x",
+            hint: "Tip: Vermenigvuldig eerst 3 met 2x en met −4.",
+            prefix: "Uitkomst:",
+            ans: ["11x-12", "11x - 12"],
+            steps: [
+                "1. Werk de haakjes weg: 3 · 2x − 3 · 4 = 6x − 12",
+                "2. Tel de gelijksoortige termen op: 6x + 5x − 12 = 11x − 12"
+            ]
+        },
+        {
+            q: "Los op met de balansmethode: 7x − 9 = 3x + 11",
+            hint: "Tip: Haal eerst 3x van beide kanten af.",
+            prefix: "x =",
+            ans: ["5"],
+            steps: [
+                "1. Haal 3x van beide kanten af: 4x − 9 = 11",
+                "2. Tel aan beide kanten 9 op: 4x = 20",
+                "3. Deel door 4: x = 5"
+            ]
+        },
+        {
+            q: "Herleid: (a + 4)(a + 6)",
+            hint: "Tip: Gebruik de papegaaienbek (elk deel met elk deel vermenigvuldigen).",
+            prefix: "Uitkomst:",
+            ans: ["a^2+10a+24", "a²+10a+24", "a² + 10a + 24"],
+            steps: [
+                "1. Vermenigvuldig: a·a + a·6 + 4·a + 4·6 = a² + 6a + 4a + 24",
+                "2. Neem samen: a² + 10a + 24"
+            ]
         }
-
-        renderCompass();
-    }
-
-    function handleDown(e) {
-        if (e.button !== undefined && e.button !== 0) return;
-        const pos = getPos(e);
-        mouseX = pos.x;
-        mouseY = pos.y;
-
-        if (!isAnchored) {
-            isAnchored = true;
-            anchorX = mouseX;
-            anchorY = mouseY;
-            
-            const badge = document.getElementById('passerStatusBadge');
-            if (badge) {
-                badge.className = "inline-flex items-center px-2.5 py-1 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-semibold";
-                badge.innerHTML = `<i class="fa-solid fa-thumbtack mr-1.5"></i> Passer verankerd! Sleep om te tekenen.`;
-            }
-            const unanchorBtn = document.getElementById('unanchorBtn');
-            if (unanchorBtn) unanchorBtn.classList.remove('hidden');
-        } else {
-            isDrawing = true;
-            const dx = mouseX - anchorX;
-            const dy = mouseY - anchorY;
-            lastAngle = Math.atan2(dy, dx);
+    ],
+    meetkunde: [
+        {
+            q: "Bereken de oppervlakte van een driehoek met zijde 12 cm en bijbehorende hoogte 7 cm.",
+            hint: "Tip: Oppervlakte driehoek = 0,5 × zijde × hoogte.",
+            prefix: "Opp =",
+            ans: ["42", "42cm2", "42cm²"],
+            steps: [
+                "1. Formule: Oppervlakte = 0,5 × zijde × bijbehorende hoogte",
+                "2. Invullen: 0,5 × 12 × 7 = 6 × 7 = 42 cm²"
+            ]
+        },
+        {
+            q: "In driehoek ABC is ∠A = 48° en ∠B = 67°. Hoe groot is ∠C (in graden)?",
+            hint: "Tip: De drie hoeken van een driehoek zijn samen altijd 180°.",
+            prefix: "∠C =",
+            ans: ["65", "65°"],
+            steps: [
+                "1. Hoekensom driehoek = 180°",
+                "2. ∠C = 180° − 48° − 67° = 65°"
+            ]
+        },
+        {
+            q: "Een balk is 10 cm lang, 4 cm breed en 3 cm hoog. Wat is de totale oppervlakte (in cm²)?",
+            hint: "Tip: Een balk heeft 6 rechthoekige grensvlakken (2 van elk formaat).",
+            prefix: "Opp =",
+            ans: ["164", "164cm2", "164cm²"],
+            steps: [
+                "1. Onder & boven: 2 × (10 × 4) = 80 cm²",
+                "2. Voor & achter: 2 × (10 × 3) = 60 cm²",
+                "3. Links & rechts: 2 × (4 × 3) = 24 cm²",
+                "4. Totaal: 80 + 60 + 24 = 164 cm²"
+            ]
+        },
+        {
+            q: "Een parallellogram heeft zijde 9 cm en bijbehorende hoogte 6 cm. Wat is de oppervlakte?",
+            hint: "Tip: Oppervlakte parallellogram = zijde × bijbehorende hoogte.",
+            prefix: "Opp =",
+            ans: ["54", "54cm2", "54cm²"],
+            steps: [
+                "1. Formule: Oppervlakte = zijde × bijbehorende hoogte",
+                "2. Berekening: 9 × 6 = 54 cm²"
+            ]
         }
-        renderCompass();
-    }
-
-    function handleUp() {
-        isDrawing = false;
-        lastAngle = null;
-    }
-
-    canvas.addEventListener('mousemove', handleMove);
-    canvas.addEventListener('mousedown', handleDown);
-    canvas.addEventListener('mouseup', handleUp);
-    canvas.addEventListener('mouseleave', handleUp);
-
-    canvas.addEventListener('touchstart', (e) => {
-        if (e.touches.length === 2) {
-            isPinching = true;
-            isDrawing = false;
-            initialPinchDistance = getTouchDistance(e.touches[0], e.touches[1]);
-            initialPinchZoom = passerZoom;
-            e.preventDefault();
-            return;
+    ],
+    breuken: [
+        {
+            q: "Een jas van €80 krijgt 25% korting. Wat is de nieuwe prijs in euro's?",
+            hint: "Tip: 25% korting betekent dat je nog 75% (0,75) betaalt.",
+            prefix: "€",
+            ans: ["60", "60,00", "60.00"],
+            steps: [
+                "1. Factor bij 25% korting: 1 − 0,25 = 0,75",
+                "2. Nieuwe prijs: 0,75 × €80 = €60"
+            ]
+        },
+        {
+            q: "De prijs van een kaartje stijgt van €20 naar €25. Hoeveel procent is de toename?",
+            hint: "Tip: (nieuw − oud) / oud × 100%.",
+            prefix: "Toename:",
+            ans: ["25", "25%"],
+            steps: [
+                "1. Verschil: 25 − 20 = €5",
+                "2. Percentage: (5 / 20) × 100% = 0,25 × 100% = 25%"
+            ]
+        },
+        {
+            q: "Bereken: 2/3 + 1/6 (schrijf als vereenvoudigde breuk, bijv. 5/6)",
+            hint: "Tip: Maak de breuken eerst gelijknamig (noemer 6).",
+            prefix: "Uitkomst:",
+            ans: ["5/6"],
+            steps: [
+                "1. Maak gelijknamig: 2/3 = 4/6",
+                "2. Tel op: 4/6 + 1/6 = 5/6"
+            ]
+        },
+        {
+            q: "In een cirkeldiagram kiest 40% voor voetbal. Hoeveel graden is deze sectorhoek?",
+            hint: "Tip: Een hele cirkel is 360°.",
+            prefix: "Hoek:",
+            ans: ["144", "144°"],
+            steps: [
+                "1. Bereken 40% van 360°: 0,40 × 360° = 144°"
+            ]
         }
-        if (e.touches.length === 1) {
-            isPinching = false;
-            handleDown(e);
-            e.preventDefault();
-        }
-    }, { passive: false });
+    ]
+};
 
-    canvas.addEventListener('touchmove', (e) => {
-        if (e.touches.length === 2 && isPinching) {
-            const currentDistance = getTouchDistance(e.touches[0], e.touches[1]);
-            if (initialPinchDistance > 0) {
-                const scale = currentDistance / initialPinchDistance;
-                passerZoom = Math.min(Math.max(0.5, initialPinchZoom * scale), 2.5);
-                const zoomDisplay = document.getElementById('passerZoomDisplay');
-                if (zoomDisplay) zoomDisplay.innerText = `${Math.round(passerZoom * 100)}%`;
-                renderCompass();
-            }
-            e.preventDefault();
-            return;
-        }
-        if (e.touches.length === 1 && !isPinching) {
-            handleMove(e);
-            e.preventDefault();
-        }
-    }, { passive: false });
+function setPracticeCategory(cat) {
+    currentPracticeCategory = PRACTICE_QUESTIONS[cat] ? cat : 'algebra';
+    currentPracticeIndex = 0;
 
-    canvas.addEventListener('touchend', (e) => {
-        if (e.touches.length < 2) {
-            isPinching = false;
-        }
-        handleUp();
+    ['algebra', 'meetkunde', 'breuken'].forEach(c => {
+        const btn = document.getElementById(`cat-btn-${c}`);
+        if (!btn) return;
+        btn.className = (c === currentPracticeCategory)
+            ? "cat-btn px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-fiowis-primary text-white transition-all"
+            : "cat-btn px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-white/5 text-gray-300 hover:bg-white/10 transition-all";
     });
 
-    canvas.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        changePasserZoom(e.deltaY < 0 ? 0.1 : -0.1);
-    }, { passive: false });
+    loadPracticeQuestion();
+}
+
+function loadPracticeQuestion() {
+    const list = PRACTICE_QUESTIONS[currentPracticeCategory] || PRACTICE_QUESTIONS.algebra;
+    const item = list[currentPracticeIndex % list.length];
+    const catLabel = currentPracticeCategory.charAt(0).toUpperCase() + currentPracticeCategory.slice(1);
+
+    document.getElementById('practice-badge').textContent = `${catLabel} • Opdracht ${(currentPracticeIndex % list.length) + 1}/${list.length}`;
+    document.getElementById('practice-question').textContent = item.q;
+    document.getElementById('practice-hint').textContent = item.hint;
+    document.getElementById('practice-prefix').textContent = item.prefix;
+    document.getElementById('practice-input').value = '';
+    document.getElementById('practice-feedback').classList.add('hidden');
+}
+
+function checkPracticeAnswer(e) {
+    if (e) e.preventDefault();
+    const list = PRACTICE_QUESTIONS[currentPracticeCategory] || PRACTICE_QUESTIONS.algebra;
+    const item = list[currentPracticeIndex % list.length];
+    const inputEl = document.getElementById('practice-input');
+    const feedbackEl = document.getElementById('practice-feedback');
+    const iconEl = document.getElementById('feedback-icon');
+    const titleEl = document.getElementById('feedback-title');
+    const stepsEl = document.getElementById('feedback-steps');
+
+    const raw = (inputEl?.value || '').trim().toLowerCase().replace(/\s+/g, '');
+    if (!raw) return;
+
+    const normalizedAnswers = item.ans.map(a => a.toLowerCase().replace(/\s+/g, ''));
+    const isCorrect = normalizedAnswers.includes(raw);
+
+    feedbackEl.classList.remove('hidden', 'bg-emerald-500/10', 'border-emerald-500/40', 'bg-rose-500/10', 'border-rose-500/40');
+
+    if (isCorrect) {
+        practiceScore++;
+        addXP(15);
+        document.getElementById('practice-score').textContent = practiceScore;
+
+        feedbackEl.classList.add('bg-emerald-500/10', 'border-emerald-500/40');
+        iconEl.className = "w-8 h-8 rounded-full flex items-center justify-center text-sm bg-emerald-500/20 text-emerald-400";
+        iconEl.innerHTML = '<i class="fa-solid fa-check"></i>';
+        titleEl.className = "font-bold text-base text-emerald-300";
+        titleEl.textContent = "Helemaal goed! (+15 XP)";
+    } else {
+        feedbackEl.classList.add('bg-rose-500/10', 'border-rose-500/40');
+        iconEl.className = "w-8 h-8 rounded-full flex items-center justify-center text-sm bg-rose-500/20 text-rose-400";
+        iconEl.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+        titleEl.className = "font-bold text-base text-rose-300";
+        titleEl.textContent = `Niet helemaal — het juiste antwoord is ${item.ans[0]}`;
+    }
+
+    stepsEl.innerHTML = item.steps.map(s => `<p>${s}</p>`).join('');
+}
+
+function nextPracticeQuestion() {
+    const list = PRACTICE_QUESTIONS[currentPracticeCategory] || PRACTICE_QUESTIONS.algebra;
+    currentPracticeIndex = (currentPracticeIndex + 1) % list.length;
+    loadPracticeQuestion();
+}
+
+function askTutorAboutCurrentPractice() {
+    const list = PRACTICE_QUESTIONS[currentPracticeCategory] || PRACTICE_QUESTIONS.algebra;
+    const item = list[currentPracticeIndex % list.length];
+    openTutorModal();
+    sendSuggestedQuestion(`Kun je deze opdracht uitleggen: ${item.q}`);
+}
+
+// =====================================================================
+// 3. WISKUNDE TOOLS (PASSER, GRAFIEKENPLOTTER, ABC, PYTHAGORAS)
+// =====================================================================
+let currentToolTab = 'passer';
+
+function switchTool(toolName) {
+    currentToolTab = toolName;
+    ['passer', 'graph', 'abc', 'pythagoras'].forEach(t => {
+        const panel = document.getElementById(`tool-panel-${t}`);
+        const tab = document.getElementById(`tool-tab-${t}`);
+        if (panel) panel.classList.add('hidden');
+        if (tab) {
+            tab.className = "px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-white/5 text-gray-300 hover:bg-white/10 transition-all";
+        }
+    });
+
+    const activePanel = document.getElementById(`tool-panel-${toolName}`);
+    const activeTab = document.getElementById(`tool-tab-${toolName}`);
+    if (activePanel) activePanel.classList.remove('hidden');
+    if (activeTab) {
+        activeTab.className = "px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-fiowis-primary text-white transition-all";
+    }
+
+    if (toolName === 'graph') setTimeout(drawGraph, 40);
+    if (toolName === 'passer') setTimeout(() => { resizeCompassCanvas(); renderCompassCanvas(); }, 40);
+}
+
+// --- 3A. Virtuele Passer ---
+const PX_PER_CM = 30;
+const compassToolState = {
+    zoom: 1.0,
+    anchored: false,
+    anchorX: 0,
+    anchorY: 0,
+    radiusCm: 4.0,
+    color: '#38bdf8',
+    thickness: 3,
+    currentAngleRad: 0,
+    isDraggingArm: false,
+    lastAngleRad: null,
+    drawnArcs: [],
+    activeArc: null,
+    animatingCircle: false
+};
+
+function getPasserCanvasMetrics() {
+    const canvas = document.getElementById('compassCanvas');
+    const scale = PX_PER_CM * compassToolState.zoom;
+    return { canvas, scale, originX: canvas.width / 2, originY: canvas.height / 2 };
+}
+
+function resizeCompassCanvas() {
+    const container = document.getElementById('canvasContainer');
+    const canvas = document.getElementById('compassCanvas');
+    if (!container || !canvas) return;
+    canvas.width = container.clientWidth || 700;
+    canvas.height = container.clientHeight || 440;
+    renderCompassCanvas();
+}
+
+function updateCompassCalculations() {
+    const r = compassToolState.radiusCm;
+    document.getElementById('calcPerimeter').textContent = `${(2 * Math.PI * r).toFixed(1)} cm`;
+    document.getElementById('calcArea').textContent = `${(Math.PI * r * r).toFixed(1)} cm²`;
+    const deg = Math.round(((compassToolState.currentAngleRad * 180 / Math.PI) % 360 + 360) % 360);
+    document.getElementById('calcAngle').textContent = `${deg}°`;
+    document.getElementById('needleCoordDisplay').textContent = `(${compassToolState.anchorX.toFixed(1)}, ${compassToolState.anchorY.toFixed(1)})`;
+}
+
+function updateCompassRadius(sliderVal) {
+    const cm = Math.max(0.5, Math.min(20, parseFloat(sliderVal) / PX_PER_CM));
+    compassToolState.radiusCm = Math.round(cm * 10) / 10;
+    document.getElementById('compassRadiusInput').value = compassToolState.radiusCm.toFixed(1);
+    updateCompassCalculations();
+    renderCompassCanvas();
+}
+
+function updateCompassRadiusCm(cmVal) {
+    let cm = parseFloat(cmVal);
+    if (isNaN(cm)) return;
+    cm = Math.max(0.5, Math.min(20, cm));
+    compassToolState.radiusCm = cm;
+    document.getElementById('compassRadius').value = Math.round(cm * PX_PER_CM);
+    updateCompassCalculations();
+    renderCompassCanvas();
+}
+
+function setCompassColor(hex) {
+    compassToolState.color = hex;
+    renderCompassCanvas();
 }
 
 function changePasserZoom(delta) {
-    passerZoom = Math.min(Math.max(0.5, passerZoom + delta), 2.5);
-    document.getElementById('passerZoomDisplay').innerText = `${Math.round(passerZoom * 100)}%`;
-    renderCompass();
+    compassToolState.zoom = Math.max(0.4, Math.min(2.5, Math.round((compassToolState.zoom + delta) * 10) / 10));
+    document.getElementById('passerZoomDisplay').textContent = `${Math.round(compassToolState.zoom * 100)}%`;
+    renderCompassCanvas();
 }
 
 function resetPasserZoom() {
-    passerZoom = 1.0;
-    document.getElementById('passerZoomDisplay').innerText = `100%`;
-    renderCompass();
+    compassToolState.zoom = 1.0;
+    document.getElementById('passerZoomDisplay').textContent = '100%';
+    renderCompassCanvas();
 }
 
 function unanchorCompass() {
-    isAnchored = false;
-    isDrawing = false;
-    lastAngle = null;
-
-    const badge = document.getElementById('passerStatusBadge');
-    if (badge) {
-        badge.className = "inline-flex items-center px-2.5 py-1 rounded-md bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 font-semibold";
-        badge.innerHTML = `<i class="fa-solid fa-hand-pointer mr-1.5"></i> Klik op het canvas om de passer te verankeren!`;
-    }
-    const unanchorBtn = document.getElementById('unanchorBtn');
-    if (unanchorBtn) unanchorBtn.classList.add('hidden');
-
-    renderCompass();
-}
-
-function renderCompass() {
-    const canvas = document.getElementById('compassCanvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    ctx.save();
-    ctx.scale(passerZoom, passerZoom);
-
-    drawCompassGrid(canvas, passerZoom);
-    ctx.drawImage(drawnCanvas, 0, 0);
-
-    const needleX = isAnchored ? anchorX : mouseX;
-    const needleY = isAnchored ? anchorY : mouseY;
-
-    let currentAngle = 0;
-    if (isAnchored) {
-        const dx = mouseX - anchorX;
-        const dy = mouseY - anchorY;
-        currentAngle = Math.atan2(dy, dx);
-    }
-
-    const pencilX = needleX + compassRadius * Math.cos(currentAngle);
-    const pencilY = needleY + compassRadius * Math.sin(currentAngle);
-
-    if (isAnchored) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(needleX, needleY, compassRadius, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(2, 132, 199, 0.3)';
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([4, 4]);
-        ctx.stroke();
-        ctx.restore();
-    }
-
-    drawCompassGraphic(ctx, needleX, needleY, pencilX, pencilY);
-    ctx.restore();
-}
-
-function drawCompassGraphic(ctx, nX, nY, pX, pY) {
-    const dx = pX - nX;
-    const dy = pY - nY;
-    const dist = Math.hypot(dx, dy);
-
-    const legLen = Math.max(dist * 0.85, 90);
-    const midX = (nX + pX) / 2;
-    const midY = (nY + pY) / 2;
-    const hDiff = Math.sqrt(Math.max(0, legLen * legLen - (dist / 2) * (dist / 2)));
-    const hAngle = Math.atan2(dy, dx) - Math.PI / 2;
-    
-    const hingeX = midX + hDiff * Math.cos(hAngle);
-    const hingeY = midY + hDiff * Math.sin(hAngle);
-
-    const handleX = hingeX + 22 * Math.cos(hAngle);
-    const handleY = hingeY + 22 * Math.sin(hAngle);
-
-    ctx.save();
-
-    ctx.beginPath();
-    ctx.moveTo(hingeX, hingeY);
-    ctx.lineTo(handleX, handleY);
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 8;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(handleX, handleY, 5, 0, Math.PI * 2);
-    ctx.fillStyle = '#1e293b';
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.moveTo(hingeX, hingeY);
-    ctx.lineTo(nX, nY);
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 6;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(hingeX, hingeY);
-    ctx.lineTo(pX, pY);
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 6;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(hingeX, hingeY, 9, 0, Math.PI * 2);
-    ctx.fillStyle = '#0284c7';
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#ffffff';
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(nX, nY, 4, 0, Math.PI * 2);
-    ctx.fillStyle = '#ef4444';
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = '#ffffff';
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(pX, pY, Math.max(compassThickness, 4), 0, Math.PI * 2);
-    ctx.fillStyle = compassColor;
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = '#ffffff';
-    ctx.stroke();
-
-    ctx.restore();
-}
-
-function drawCompassGrid(canvas, zoom = 1.0) {
-    const ctx = canvas.getContext('2d');
-    if (!showGridAxis) return;
-
-    const w = canvas.width / zoom;
-    const h = canvas.height / zoom;
-    const centerX = Math.floor(w / 2);
-    const centerY = Math.floor(h / 2);
-    const gridSize = CM_TO_PX / 2; // 0.5 cm
-    const majorGridSize = CM_TO_PX * 2; // 2 cm
-
-    ctx.save();
-
-    // 1. Minor grid
-    ctx.strokeStyle = isDarkMode ? '#1e293b' : '#f1f5f9';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = centerX % gridSize; x < w; x += gridSize) {
-        ctx.moveTo(x, 0); ctx.lineTo(x, h);
-    }
-    for (let y = centerY % gridSize; y < h; y += gridSize) {
-        ctx.moveTo(0, y); ctx.lineTo(w, y);
-    }
-    ctx.stroke();
-
-    // 2. Major grid
-    ctx.strokeStyle = isDarkMode ? '#334155' : '#e2e8f0';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = centerX % majorGridSize; x < w; x += majorGridSize) {
-        ctx.moveTo(x, 0); ctx.lineTo(x, h);
-    }
-    for (let y = centerY % majorGridSize; y < h; y += majorGridSize) {
-        ctx.moveTo(0, y); ctx.lineTo(w, y);
-    }
-    ctx.stroke();
-
-    // 3. Axes
-    const axisColor = isDarkMode ? '#38bdf8' : '#0284c7';
-    ctx.strokeStyle = axisColor;
-    ctx.lineWidth = 2.5;
-
-    ctx.beginPath();
-    ctx.moveTo(0, centerY);
-    ctx.lineTo(w - 5, centerY);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(centerX, h);
-    ctx.lineTo(centerX, 5);
-    ctx.stroke();
-
-    ctx.fillStyle = axisColor;
-
-    ctx.beginPath();
-    ctx.moveTo(w, centerY);
-    ctx.lineTo(w - 12, centerY - 6);
-    ctx.lineTo(w - 12, centerY + 6);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.moveTo(centerX, 0);
-    ctx.lineTo(centerX - 6, 12);
-    ctx.lineTo(centerX + 6, 12);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = isDarkMode ? '#cbd5e1' : '#475569';
-    ctx.font = 'bold 13px Inter, sans-serif';
-
-    ctx.fillText('x', w - 15, centerY + 20);
-    ctx.fillText('y', centerX - 20, 15);
-
-    ctx.font = '11px Inter, sans-serif';
-    ctx.fillText('0', centerX - 12, centerY + 15);
-
-    ctx.strokeStyle = axisColor;
-    ctx.lineWidth = 1.5;
-    ctx.textAlign = 'center';
-
-    for (let x = centerX + majorGridSize; x < w - 20; x += majorGridSize) {
-        const valCm = ((x - centerX) / CM_TO_PX).toFixed(0);
-        ctx.beginPath();
-        ctx.moveTo(x, centerY - 4);
-        ctx.lineTo(x, centerY + 4);
-        ctx.stroke();
-        ctx.fillText(`${valCm} cm`, x, centerY + 18);
-    }
-    for (let x = centerX - majorGridSize; x > 20; x -= majorGridSize) {
-        const valCm = ((x - centerX) / CM_TO_PX).toFixed(0);
-        ctx.beginPath();
-        ctx.moveTo(x, centerY - 4);
-        ctx.lineTo(x, centerY + 4);
-        ctx.stroke();
-        ctx.fillText(`${valCm} cm`, x, centerY + 18);
-    }
-
-    ctx.textAlign = 'right';
-    for (let y = centerY + majorGridSize; y < h - 20; y += majorGridSize) {
-        const valCm = ((centerY - y) / CM_TO_PX).toFixed(0);
-        ctx.beginPath();
-        ctx.moveTo(centerX - 4, y);
-        ctx.lineTo(centerX + 4, y);
-        ctx.stroke();
-        ctx.fillText(`${valCm} cm`, centerX - 8, y + 4);
-    }
-    for (let y = centerY - majorGridSize; y > 20; y -= majorGridSize) {
-        const valCm = ((centerY - y) / CM_TO_PX).toFixed(0);
-        ctx.beginPath();
-        ctx.moveTo(centerX - 4, y);
-        ctx.lineTo(centerX + 4, y);
-        ctx.stroke();
-        ctx.fillText(`${valCm} cm`, centerX - 8, y + 4);
-    }
-
-    ctx.restore();
-}
-
-function updateCompassRadius(val) {
-    let px = parseFloat(val);
-    if (isNaN(px) || px < 15) px = 15;
-    if (px > 600) px = 600;
-
-    compassRadius = px;
-    const rCm = (compassRadius / CM_TO_PX).toFixed(1);
-
-    const rangeInput = document.getElementById('compassRadius');
-    const numInput = document.getElementById('compassRadiusInput');
-    if (rangeInput && rangeInput.value != compassRadius) rangeInput.value = compassRadius;
-    if (numInput && document.activeElement !== numInput) numInput.value = rCm;
-
-    calculateCircleMetrics();
-    renderCompass();
-}
-
-function updateCompassRadiusCm(valCm) {
-    let cm = parseFloat(valCm);
-    if (isNaN(cm) || cm < 0.5) cm = 0.5;
-    if (cm > 20) cm = 20;
-
-    compassRadius = cm * CM_TO_PX;
-
-    const rangeInput = document.getElementById('compassRadius');
-    const numInput = document.getElementById('compassRadiusInput');
-    if (rangeInput) rangeInput.value = compassRadius;
-    if (numInput && document.activeElement !== numInput) numInput.value = cm.toFixed(1);
-
-    calculateCircleMetrics();
-    renderCompass();
-}
-
-function calculateCircleMetrics() {
-    const rCm = compassRadius / CM_TO_PX;
-    const perimeterCm = (2 * Math.PI * rCm).toFixed(1);
-    const areaCm2 = (Math.PI * Math.pow(rCm, 2)).toFixed(1);
-    
-    const calcPerim = document.getElementById('calcPerimeter');
-    if (calcPerim) calcPerim.innerText = `${perimeterCm} cm`;
-    
-    const calcArea = document.getElementById('calcArea');
-    if (calcArea) calcArea.innerText = `${areaCm2} cm²`;
-}
-
-function setCompassColor(color) {
-    compassColor = color;
-    const picker = document.getElementById('customColorPicker');
-    if (picker) picker.value = color;
-    renderCompass();
-}
-
-function updateThickness(val) {
-    compassThickness = parseInt(val);
-    renderCompass();
-}
-
-function toggleGridAxis() {
-    showGridAxis = !showGridAxis;
-    const axisToggleText = document.getElementById('axisToggleText');
-    if (axisToggleText) axisToggleText.innerText = `Assen: ${showGridAxis ? 'AAN' : 'UIT'}`;
-    renderCompass();
-    renderRulerScene();
+    compassToolState.anchored = false;
+    compassToolState.isDraggingArm = false;
+    compassToolState.activeArc = null;
+    document.getElementById('unanchorBtn').classList.add('hidden');
+    document.getElementById('passerStatusBadge').innerHTML = `<i class="fa-solid fa-hand-pointer mr-1.5"></i> Klik op het assenstelsel om de passer te verankeren!`;
+    renderCompassCanvas();
 }
 
 function clearCompassCanvas() {
-    drawnCtx.clearRect(0, 0, drawnCanvas.width, drawnCanvas.height);
-    renderCompass();
+    compassToolState.drawnArcs = [];
+    compassToolState.activeArc = null;
+    renderCompassCanvas();
 }
 
 function autoDrawFullCircle() {
+    if (!compassToolState.anchored) {
+        compassToolState.anchored = true;
+        compassToolState.anchorX = 0;
+        compassToolState.anchorY = 0;
+        document.getElementById('unanchorBtn').classList.remove('hidden');
+        document.getElementById('passerStatusBadge').innerHTML = `<i class="fa-solid fa-rotate mr-1.5"></i> Sleep rond het middelpunt om een boog te tekenen!`;
+    }
+    if (compassToolState.animatingCircle) return;
+    compassToolState.animatingCircle = true;
+
+    const startAng = compassToolState.currentAngleRad;
+    let progress = 0;
+    const newArc = {
+        cxCm: compassToolState.anchorX,
+        cyCm: compassToolState.anchorY,
+        rCm: compassToolState.radiusCm,
+        startAngle: startAng,
+        endAngle: startAng,
+        anticlockwise: false,
+        color: compassToolState.color,
+        thickness: compassToolState.thickness
+    };
+    compassToolState.drawnArcs.push(newArc);
+
+    function step() {
+        progress += 0.16;
+        if (progress >= Math.PI * 2) {
+            newArc.endAngle = startAng + Math.PI * 2;
+            compassToolState.currentAngleRad = startAng;
+            compassToolState.animatingCircle = false;
+            updateCompassCalculations();
+            renderCompassCanvas();
+            return;
+        }
+        newArc.endAngle = startAng + progress;
+        compassToolState.currentAngleRad = newArc.endAngle;
+        updateCompassCalculations();
+        renderCompassCanvas();
+        requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+}
+
+function renderCompassCanvas() {
     const canvas = document.getElementById('compassCanvas');
     if (!canvas) return;
-    const cX = isAnchored ? anchorX : (canvas.width / passerZoom) / 2;
-    const cY = isAnchored ? anchorY : (canvas.height / passerZoom) / 2;
+    const ctx = canvas.getContext('2d');
+    const { scale, originX, originY } = getPasserCanvasMetrics();
 
-    drawnCtx.beginPath();
-    drawnCtx.arc(cX, cY, compassRadius, 0, 2 * Math.PI);
-    drawnCtx.strokeStyle = compassColor;
-    drawnCtx.lineWidth = compassThickness;
-    drawnCtx.stroke();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    renderCompass();
+    // Raster & Assen
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = originX % scale; x < canvas.width; x += scale) {
+        ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height);
+    }
+    for (let y = originY % scale; y < canvas.height; y += scale) {
+        ctx.moveTo(0, y); ctx.lineTo(canvas.width, y);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, originY); ctx.lineTo(canvas.width, originY);
+    ctx.moveTo(originX, 0); ctx.lineTo(originX, canvas.height);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.font = '11px Inter, sans-serif';
+    for (let i = -15; i <= 15; i++) {
+        if (i === 0) continue;
+        const px = originX + i * scale;
+        const py = originY - i * scale;
+        if (px > 12 && px < canvas.width - 12) ctx.fillText(String(i), px - 4, originY + 14);
+        if (py > 12 && py < canvas.height - 12) ctx.fillText(String(i), originX + 6, py + 4);
+    }
+
+    // Getekende bogen
+    const allArcs = compassToolState.activeArc ? [...compassToolState.drawnArcs, compassToolState.activeArc] : compassToolState.drawnArcs;
+    allArcs.forEach(arc => {
+        const cx = originX + arc.cxCm * scale;
+        const cy = originY - arc.cyCm * scale;
+        ctx.save();
+        ctx.strokeStyle = arc.color;
+        ctx.lineWidth = arc.thickness;
+        ctx.beginPath();
+        ctx.arc(cx, cy, arc.rCm * scale, arc.startAngle, arc.endAngle, arc.anticlockwise);
+        ctx.stroke();
+        ctx.fillStyle = arc.color;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    });
+
+    // Virtuele Passer
+    if (compassToolState.anchored) {
+        const nx = originX + compassToolState.anchorX * scale;
+        const ny = originY - compassToolState.anchorY * scale;
+        const rPx = compassToolState.radiusCm * scale;
+        const px = nx + Math.cos(compassToolState.currentAngleRad) * rPx;
+        const py = ny + Math.sin(compassToolState.currentAngleRad) * rPx;
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(nx, ny); ctx.lineTo(px, py);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 12px Inter, sans-serif';
+        ctx.fillText(`r = ${compassToolState.radiusCm.toFixed(1)} cm`, (nx + px) / 2 + 6, (ny + py) / 2 - 8);
+
+        const hingeX = (nx + px) / 2;
+        const hingeY = (ny + py) / 2 - Math.max(85, rPx * 0.7);
+
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(hingeX, hingeY); ctx.lineTo(nx, ny);
+        ctx.moveTo(hingeX, hingeY); ctx.lineTo(px, py);
+        ctx.stroke();
+
+        ctx.fillStyle = '#7c5dfa';
+        ctx.beginPath();
+        ctx.arc(hingeX, hingeY, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(nx, ny, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = compassToolState.color;
+        ctx.beginPath();
+        ctx.arc(px, py, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
 }
 
-/* ==========================================
-   GEODRIEHOEK & LINIAAL CANVAS LOGIC
-   ========================================== */
-function initRulerCanvas() {
-    const canvas = document.getElementById('rulerCanvas');
+function setupCompassEvents() {
+    const canvas = document.getElementById('compassCanvas');
     if (!canvas) return;
-    const container = document.getElementById('rulerCanvasContainer');
-    if (!container) return;
 
-    const width = container.clientWidth || 800;
-    const height = container.clientHeight || 500;
-
-    canvas.width = width;
-    canvas.height = height;
-
-    const bufferWidth = width * 2;
-    const bufferHeight = height * 2;
-
-    if (rulerDrawnCanvas.width !== bufferWidth || rulerDrawnCanvas.height !== bufferHeight) {
-        const tempCanvas = document.createElement('canvas');
-        tempCanvas.width = rulerDrawnCanvas.width || bufferWidth;
-        tempCanvas.height = rulerDrawnCanvas.height || bufferHeight;
-        const tempCtx = tempCanvas.getContext('2d');
-        if (rulerDrawnCanvas.width > 0 && rulerDrawnCanvas.height > 0) {
-            tempCtx.drawImage(rulerDrawnCanvas, 0, 0);
-        }
-
-        rulerDrawnCanvas.width = bufferWidth;
-        rulerDrawnCanvas.height = bufferHeight;
-        if (tempCanvas.width > 0 && tempCanvas.height > 0) {
-            rulerDrawnCtx.drawImage(tempCanvas, 0, 0);
-        }
-    }
-
-    if (geoX === 300 && geoY === 250) {
-        geoX = width / 2;
-        geoY = height / 2;
-    }
-
-    setupRulerEventListeners();
-    renderRulerScene();
-}
-
-function setupRulerEventListeners() {
-    const canvas = document.getElementById('rulerCanvas');
-    if (!canvas || canvas.dataset.rulerSetup) return;
-    canvas.dataset.rulerSetup = 'true';
-
-    let initialPinchDistance = 0;
-    let initialPinchZoom = 1.0;
-    let isPinching = false;
-
-    function getTouchDistance(touch1, touch2) {
-        const dx = touch1.clientX - touch2.clientX;
-        const dy = touch1.clientY - touch2.clientY;
-        return Math.hypot(dx, dy);
-    }
-
-    function getPos(e) {
+    const getPos = (e) => {
         const rect = canvas.getBoundingClientRect();
         const clientX = e.touches ? e.touches[0].clientX : e.clientX;
         const clientY = e.touches ? e.touches[0].clientY : e.clientY;
         return {
-            x: (clientX - rect.left) / rulerZoom,
-            y: (clientY - rect.top) / rulerZoom
+            x: (clientX - rect.left) * (canvas.width / rect.width),
+            y: (clientY - rect.top) * (canvas.height / rect.height)
         };
-    }
+    };
 
-    function isPointInGeodriehoek(px, py) {
-        const rad = geoAngle * Math.PI / 180;
-        const dx = px - geoX;
-        const dy = py - geoY;
-        const localX = dx * Math.cos(-rad) - dy * Math.sin(-rad);
-        const localY = dx * Math.sin(-rad) + dy * Math.cos(-rad);
-
-        const baseHalf = 160 * geoScale;
-        const height = 140 * geoScale;
-
-        return (localY >= 0 && localY <= height && Math.abs(localX) <= (baseHalf * (1 - localY / height)));
-    }
-
-    function handleDown(e) {
-        if (e.button !== undefined && e.button !== 0) return;
+    const handleDown = (e) => {
         const pos = getPos(e);
+        const { scale, originX, originY } = getPasserCanvasMetrics();
 
-        if (isPointInGeodriehoek(pos.x, pos.y)) {
-            isDraggingGeo = true;
-            dragOffsetX = pos.x - geoX;
-            dragOffsetY = pos.y - geoY;
+        if (!compassToolState.anchored) {
+            compassToolState.anchorX = Math.round(((pos.x - originX) / scale) * 2) / 2;
+            compassToolState.anchorY = Math.round(((originY - pos.y) / scale) * 2) / 2;
+            compassToolState.anchored = true;
+            compassToolState.currentAngleRad = 0;
+            document.getElementById('unanchorBtn').classList.remove('hidden');
+            document.getElementById('passerStatusBadge').innerHTML = `<i class="fa-solid fa-rotate mr-1.5"></i> Sleep rond het middelpunt om een boog te tekenen!`;
+            updateCompassCalculations();
+            renderCompassCanvas();
         } else {
-            isDrawingRuler = true;
-            rulerStartPos = pos;
-            rulerCurrentPos = pos;
-            if (rulerToolMode === 'free') {
-                freePoints = [pos];
-            }
+            const nx = originX + compassToolState.anchorX * scale;
+            const ny = originY - compassToolState.anchorY * scale;
+            const angle = Math.atan2(pos.y - ny, pos.x - nx);
+            compassToolState.isDraggingArm = true;
+            compassToolState.currentAngleRad = angle;
+            compassToolState.lastAngleRad = angle;
+            compassToolState.activeArc = {
+                cxCm: compassToolState.anchorX,
+                cyCm: compassToolState.anchorY,
+                rCm: compassToolState.radiusCm,
+                startAngle: angle,
+                endAngle: angle,
+                anticlockwise: false,
+                color: compassToolState.color,
+                thickness: compassToolState.thickness
+            };
+            renderCompassCanvas();
         }
-        renderRulerScene();
-    }
+    };
 
-    function handleMove(e) {
+    const handleMove = (e) => {
+        if (!compassToolState.anchored || !compassToolState.isDraggingArm) return;
+        if (e.cancelable) e.preventDefault();
         const pos = getPos(e);
+        const { scale, originX, originY } = getPasserCanvasMetrics();
+        const nx = originX + compassToolState.anchorX * scale;
+        const ny = originY - compassToolState.anchorY * scale;
 
-        if (isDraggingGeo) {
-            geoX = pos.x - dragOffsetX;
-            geoY = pos.y - dragOffsetY;
-            renderRulerScene();
-            return;
+        const newAngle = Math.atan2(pos.y - ny, pos.x - nx);
+        let delta = newAngle - compassToolState.lastAngleRad;
+        if (delta > Math.PI) delta -= Math.PI * 2;
+        if (delta < -Math.PI) delta += Math.PI * 2;
+
+        compassToolState.currentAngleRad += delta;
+        compassToolState.lastAngleRad = newAngle;
+
+        if (compassToolState.activeArc) {
+            compassToolState.activeArc.endAngle = compassToolState.currentAngleRad;
+            compassToolState.activeArc.anticlockwise = compassToolState.activeArc.endAngle < compassToolState.activeArc.startAngle;
         }
+        updateCompassCalculations();
+        renderCompassCanvas();
+    };
 
-        if (isDrawingRuler) {
-            rulerCurrentPos = pos;
-            if (rulerToolMode === 'free') {
-                freePoints.push(pos);
+    const handleUp = () => {
+        if (compassToolState.isDraggingArm && compassToolState.activeArc) {
+            if (Math.abs(compassToolState.activeArc.endAngle - compassToolState.activeArc.startAngle) > 0.02) {
+                compassToolState.drawnArcs.push(compassToolState.activeArc);
             }
-            renderRulerScene();
+            compassToolState.activeArc = null;
         }
-    }
-
-    function handleUp() {
-        if (isDrawingRuler && rulerStartPos && rulerCurrentPos) {
-            rulerDrawnCtx.strokeStyle = rulerColor;
-            rulerDrawnCtx.lineWidth = rulerThickness;
-            rulerDrawnCtx.lineCap = 'round';
-            rulerDrawnCtx.lineJoin = 'round';
-
-            if (rulerToolMode === 'line') {
-                rulerDrawnCtx.beginPath();
-                rulerDrawnCtx.moveTo(rulerStartPos.x, rulerStartPos.y);
-                rulerDrawnCtx.lineTo(rulerCurrentPos.x, rulerCurrentPos.y);
-                rulerDrawnCtx.stroke();
-            } else if (rulerToolMode === 'triangle') {
-                const midX = (rulerStartPos.x + rulerCurrentPos.x) / 2;
-                const heightY = rulerStartPos.y - Math.abs(rulerCurrentPos.x - rulerStartPos.x);
-
-                rulerDrawnCtx.beginPath();
-                rulerDrawnCtx.moveTo(rulerStartPos.x, rulerStartPos.y);
-                rulerDrawnCtx.lineTo(rulerCurrentPos.x, rulerCurrentPos.y);
-                rulerDrawnCtx.lineTo(midX, heightY);
-                rulerDrawnCtx.closePath();
-                rulerDrawnCtx.stroke();
-            } else if (rulerToolMode === 'free' && freePoints.length > 1) {
-                rulerDrawnCtx.beginPath();
-                rulerDrawnCtx.moveTo(freePoints[0].x, freePoints[0].y);
-                for (let i = 1; i < freePoints.length; i++) {
-                    rulerDrawnCtx.lineTo(freePoints[i].x, freePoints[i].y);
-                }
-                rulerDrawnCtx.stroke();
-            }
-        }
-
-        isDraggingGeo = false;
-        isDrawingRuler = false;
-        rulerStartPos = null;
-        rulerCurrentPos = null;
-        freePoints = [];
-        renderRulerScene();
-    }
+        compassToolState.isDraggingArm = false;
+        renderCompassCanvas();
+    };
 
     canvas.addEventListener('mousedown', handleDown);
-    canvas.addEventListener('mousemove', handleMove);
-    canvas.addEventListener('mouseup', handleUp);
-    canvas.addEventListener('mouseleave', handleUp);
-
-    canvas.addEventListener('touchstart', (e) => {
-        if (e.touches.length === 2) {
-            isPinching = true;
-            isDraggingGeo = false;
-            isDrawingRuler = false;
-            rulerStartPos = null;
-            rulerCurrentPos = null;
-            freePoints = [];
-            initialPinchDistance = getTouchDistance(e.touches[0], e.touches[1]);
-            initialPinchZoom = rulerZoom;
-            e.preventDefault();
-            renderRulerScene();
-            return;
-        }
-        if (e.touches.length === 1) {
-            isPinching = false;
-            handleDown(e);
-            e.preventDefault();
-        }
-    }, { passive: false });
-
-    canvas.addEventListener('touchmove', (e) => {
-        if (e.touches.length === 2 && isPinching) {
-            const currentDistance = getTouchDistance(e.touches[0], e.touches[1]);
-            if (initialPinchDistance > 0) {
-                const scale = currentDistance / initialPinchDistance;
-                rulerZoom = Math.min(Math.max(0.5, initialPinchZoom * scale), 2.5);
-                const zoomDisplay = document.getElementById('rulerZoomDisplay');
-                if (zoomDisplay) zoomDisplay.innerText = `${Math.round(rulerZoom * 100)}%`;
-                renderRulerScene();
-            }
-            e.preventDefault();
-            return;
-        }
-        if (e.touches.length === 1 && !isPinching) {
-            handleMove(e);
-            e.preventDefault();
-        }
-    }, { passive: false });
-
-    canvas.addEventListener('touchend', (e) => {
-        if (isPinching) {
-            if (e.touches.length === 0) {
-                isPinching = false;
-            }
-            return;
-        }
-        handleUp();
-    });
-
-    canvas.addEventListener('touchcancel', () => {
-        isPinching = false;
-        handleUp();
-    });
-
-    canvas.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        changeRulerZoom(e.deltaY < 0 ? 0.1 : -0.1);
-    }, { passive: false });
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleUp);
+    canvas.addEventListener('touchstart', handleDown, { passive: false });
+    window.addEventListener('touchmove', handleMove, { passive: false });
+    window.addEventListener('touchend', handleUp);
 }
 
-function changeRulerZoom(delta) {
-    rulerZoom = Math.min(Math.max(0.5, rulerZoom + delta), 2.5);
-    document.getElementById('rulerZoomDisplay').innerText = `${Math.round(rulerZoom * 100)}%`;
-    renderRulerScene();
+// --- 3B. Grafiekenplotter, ABC & Pythagoras ---
+function buildSafeMathFn(expr) {
+    try {
+        let cleaned = String(expr || '')
+            .toLowerCase()
+            .replace(/,/g, '.')
+            .replace(/\^/g, '**')
+            .replace(/(\d)([a-z(])/g, '$1*$2')
+            .replace(/\b(sin|cos|tan|sqrt|abs|log|exp)\b/g, 'Math.$1')
+            .replace(/\bpi\b/g, 'Math.PI');
+
+        if (!/^[0-9x+\-*/().\sMathPIsincotaqrlgexp]+$/.test(cleaned)) return null;
+        return new Function('x', `return (${cleaned});`);
+    } catch (_) {
+        return null;
+    }
 }
 
-function resetRulerZoom() {
-    rulerZoom = 1.0;
-    document.getElementById('rulerZoomDisplay').innerText = `100%`;
-    renderRulerScene();
+function setGraphPreset(formula) {
+    const input = document.getElementById('graph-formula');
+    if (input) {
+        input.value = formula;
+        drawGraph();
+    }
 }
 
-function renderRulerScene() {
-    const canvas = document.getElementById('rulerCanvas');
-    if (!canvas) return;
+function drawGraph() {
+    const canvas = document.getElementById('graph-canvas');
+    const input = document.getElementById('graph-formula');
+    const errEl = document.getElementById('graph-error');
+    if (!canvas || !input) return;
+
+    const rect = canvas.parentElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(rect.width * dpr);
+    canvas.height = Math.round(rect.height * dpr);
+
     const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.scale(dpr, dpr);
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const w = rect.width;
+    const h = rect.height;
+    const cx = w / 2;
+    const cy = h / 2;
+    const scale = Math.min(w, h) / 16;
 
-    ctx.save();
-    ctx.scale(rulerZoom, rulerZoom);
+    ctx.fillStyle = '#0B0B12';
+    ctx.fillRect(0, 0, w, h);
 
-    drawCompassGrid(canvas, rulerZoom);
-
-    ctx.drawImage(rulerDrawnCanvas, 0, 0);
-
-    if (isDrawingRuler && rulerStartPos && rulerCurrentPos) {
-        ctx.save();
-        ctx.strokeStyle = rulerColor;
-        ctx.lineWidth = rulerThickness;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-
-        if (rulerToolMode === 'line') {
-            ctx.beginPath();
-            ctx.moveTo(rulerStartPos.x, rulerStartPos.y);
-            ctx.lineTo(rulerCurrentPos.x, rulerCurrentPos.y);
-            ctx.stroke();
-        } else if (rulerToolMode === 'triangle') {
-            const midX = (rulerStartPos.x + rulerCurrentPos.x) / 2;
-            const heightY = rulerStartPos.y - Math.abs(rulerCurrentPos.x - rulerStartPos.x);
-
-            ctx.beginPath();
-            ctx.moveTo(rulerStartPos.x, rulerStartPos.y);
-            ctx.lineTo(rulerCurrentPos.x, rulerCurrentPos.y);
-            ctx.lineTo(midX, heightY);
-            ctx.closePath();
-            ctx.stroke();
-        } else if (rulerToolMode === 'free' && freePoints.length > 1) {
-            ctx.beginPath();
-            ctx.moveTo(freePoints[0].x, freePoints[0].y);
-            for (let i = 1; i < freePoints.length; i++) {
-                ctx.lineTo(freePoints[i].x, freePoints[i].y);
-            }
-            ctx.stroke();
-        }
-        ctx.restore();
-    }
-
-    drawGeodriehoekGraphic(ctx);
-    ctx.restore();
-}
-
-function drawGeodriehoekGraphic(ctx) {
-    ctx.save();
-    ctx.translate(geoX, geoY);
-    ctx.rotate(geoAngle * Math.PI / 180);
-    ctx.scale(geoScale, geoScale);
-
-    const baseHalf = 160;
-    const height = 140;
-
-    ctx.beginPath();
-    ctx.moveTo(-baseHalf, 0);
-    ctx.lineTo(baseHalf, 0);
-    ctx.lineTo(0, height);
-    ctx.closePath();
-
-    ctx.fillStyle = 'rgba(254, 240, 138, 0.45)';
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#d97706';
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, height);
-    ctx.strokeStyle = '#b45309';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    ctx.strokeStyle = '#78350f';
-    ctx.fillStyle = '#78350f';
-    ctx.font = '9px sans-serif';
-    ctx.textAlign = 'center';
-
-    for (let i = -14; i <= 14; i++) {
-        const x = i * 10;
-        let tickLen = 4;
-        if (i % 5 === 0) tickLen = 7;
-        if (i % 10 === 0) tickLen = 11;
-
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, tickLen);
-        ctx.stroke();
-
-        if (i % 2 === 0 && i !== 0 && Math.abs(i) <= 12) {
-            ctx.fillText(Math.abs(i / 2), x, 19);
-        }
-    }
-    ctx.fillText('0', 0, 19);
-
-    ctx.beginPath();
-    ctx.arc(0, 0, 90, 0.2 * Math.PI, 0.8 * Math.PI);
-    ctx.strokeStyle = '#d97706';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
     ctx.lineWidth = 1;
+    for (let gx = cx % scale; gx < w; gx += scale) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+    }
+    for (let gy = cy % scale; gy < h; gy += scale) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+    }
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, cy); ctx.lineTo(w, cy);
+    ctx.moveTo(cx, 0); ctx.lineTo(cx, h);
     ctx.stroke();
 
-    ctx.restore();
-}
-
-function updateGeoAngle(val) {
-    geoAngle = parseFloat(val);
-    document.getElementById('geoAngleDisplay').innerText = `${geoAngle}°`;
-    renderRulerScene();
-}
-
-function setGeoAngle(deg) {
-    geoAngle = deg;
-    document.getElementById('geoAngleSlider').value = deg;
-    document.getElementById('geoAngleDisplay').innerText = `${deg}°`;
-    renderRulerScene();
-}
-
-function updateGeoScale(val) {
-    geoScale = parseFloat(val) / 100;
-    document.getElementById('geoScaleDisplay').innerText = `${val}%`;
-    renderRulerScene();
-}
-
-function setRulerToolMode(mode) {
-    rulerToolMode = mode;
-    ['line', 'triangle', 'free'].forEach(m => {
-        const btn = document.getElementById(`btnTool${m.charAt(0).toUpperCase() + m.slice(1)}`);
-        if (btn) {
-            if (m === mode) {
-                btn.className = "py-2 px-3 bg-sky-600 text-white font-medium text-xs rounded-xl flex flex-col items-center justify-center space-y-1 shadow-sm";
-            } else {
-                btn.className = "py-2 px-3 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium text-xs rounded-xl flex flex-col items-center justify-center space-y-1 hover:bg-slate-200";
-            }
-        }
-    });
-}
-
-function setRulerPencilColor(color) {
-    rulerColor = color;
-    const picker = document.getElementById('rulerColorPicker');
-    if (picker) picker.value = color;
-}
-
-function updateRulerThickness(val) {
-    rulerThickness = parseInt(val);
-}
-
-function centerGeodriehoek() {
-    const canvas = document.getElementById('rulerCanvas');
-    if (canvas) {
-        geoX = (canvas.width / rulerZoom) / 2;
-        geoY = (canvas.height / rulerZoom) / 2;
-        renderRulerScene();
-    }
-}
-
-function clearRulerCanvas() {
-    rulerDrawnCtx.clearRect(0, 0, rulerDrawnCanvas.width, rulerDrawnCanvas.height);
-    renderRulerScene();
-}
-
-/* ==========================================
-   3D SHAPES & THREE.JS INTERACTIVE CANVAS
-   ========================================== */
-let scene, camera, renderer, currentMesh, controls;
-let is3DInit = false;
-let isWireframe = false;
-
-function init3DScene() {
-    const container = document.getElementById('threeContainer');
-    if (!container) return;
-
-    if (is3DInit) {
-        if (renderer && container.clientWidth > 0 && container.clientHeight > 0) {
-            camera.aspect = container.clientWidth / container.clientHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(container.clientWidth, container.clientHeight);
+    const fn = buildSafeMathFn(input.value);
+    if (!fn) {
+        if (errEl) {
+            errEl.textContent = "Ongeldige formule. Gebruik bijvoorbeeld: 2*x + 1 of 0.5*x^2 - 3";
+            errEl.classList.remove('hidden');
         }
         return;
     }
+    if (errEl) errEl.classList.add('hidden');
 
-    const width = container.clientWidth || 600;
-    const height = container.clientHeight || 450;
+    ctx.strokeStyle = '#8B5CF6';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    let started = false;
+    for (let px = 0; px <= w; px += 2) {
+        const xVal = (px - cx) / scale;
+        let yVal;
+        try { yVal = fn(xVal); } catch (_) { yVal = NaN; }
+        if (typeof yVal === 'number' && isFinite(yVal)) {
+            const py = cy - yVal * scale;
+            if (py >= -h && py <= h * 2) {
+                if (!started) { ctx.moveTo(px, py); started = true; }
+                else { ctx.lineTo(px, py); }
+            } else { started = false; }
+        } else { started = false; }
+    }
+    ctx.stroke();
+}
 
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(isDarkMode ? 0x0f172a : 0x1e293b);
+function solveABC() {
+    const a = parseFloat(document.getElementById('abc-a')?.value);
+    const b = parseFloat(document.getElementById('abc-b')?.value);
+    const c = parseFloat(document.getElementById('abc-c')?.value);
+    const resEl = document.getElementById('abc-result');
+    if (!resEl) return;
 
-    camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
-    camera.position.set(8, 8, 12);
-
-    renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    container.appendChild(renderer.domElement);
-
-    if (typeof THREE.OrbitControls !== 'undefined') {
-        controls = new THREE.OrbitControls(camera, renderer.domElement);
-        controls.enableDamping = true;
-        controls.dampingFactor = 0.05;
+    if (isNaN(a) || isNaN(b) || isNaN(c)) {
+        resEl.innerHTML = `<p class="text-sm text-gray-400">Vul geldige getallen in voor a, b en c.</p>`;
+        return;
+    }
+    if (a === 0) {
+        resEl.innerHTML = `<p class="text-sm text-amber-400">Als a = 0 is het geen kwadratische vergelijking.</p>`;
+        return;
     }
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
-    scene.add(ambientLight);
+    const D = b * b - 4 * a * c;
+    let html = `<p class="text-sm text-gray-300"><strong>Discriminant (D):</strong> b² − 4ac = (${b})² − 4 · ${a} · ${c} = <span class="text-indigo-300 font-bold">${Number(D.toFixed(4))}</span></p>`;
 
-    const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.8);
-    dirLight1.position.set(10, 20, 15);
-    scene.add(dirLight1);
+    if (D < 0) {
+        html += `<p class="text-sm text-rose-400 font-semibold">Omdat D &lt; 0 zijn er <strong>geen oplossingen</strong>.</p>`;
+    } else if (D === 0) {
+        const x = -b / (2 * a);
+        html += `<p class="text-sm text-emerald-400 font-semibold">Omdat D = 0 is er <strong>1 oplossing</strong>: x = ${Number(x.toFixed(4))}</p>`;
+    } else {
+        const x1 = (-b - Math.sqrt(D)) / (2 * a);
+        const x2 = (-b + Math.sqrt(D)) / (2 * a);
+        html += `<p class="text-sm text-emerald-400 font-semibold">Omdat D &gt; 0 zijn er <strong>2 oplossingen</strong>: x₁ = ${Number(x1.toFixed(4))} en x₂ = ${Number(x2.toFixed(4))}</p>`;
+    }
+    resEl.innerHTML = html;
+}
 
-    const dirLight2 = new THREE.DirectionalLight(0x38bdf8, 0.4);
-    dirLight2.position.set(-10, -10, -10);
-    scene.add(dirLight2);
+function solvePythagoras() {
+    const aRaw = document.getElementById('pyth-a')?.value.trim();
+    const bRaw = document.getElementById('pyth-b')?.value.trim();
+    const cRaw = document.getElementById('pyth-c')?.value.trim();
+    const resEl = document.getElementById('pyth-result');
+    if (!resEl) return;
 
-    const gridHelper = new THREE.GridHelper(20, 20, 0x0284c7, 0x334155);
-    gridHelper.position.y = 0;
-    scene.add(gridHelper);
+    const a = aRaw !== '' ? parseFloat(aRaw) : null;
+    const b = bRaw !== '' ? parseFloat(bRaw) : null;
+    const c = cRaw !== '' ? parseFloat(cRaw) : null;
 
-    is3DInit = true;
-    update3DShape();
+    const filledCount = [a, b, c].filter(v => v !== null && !isNaN(v) && v > 0).length;
+    if (filledCount !== 2) {
+        resEl.innerHTML = `<p class="text-sm text-gray-400">Vul precies <strong>twee</strong> positieve zijden in en laat de onbekende zijde leeg.</p>`;
+        return;
+    }
+
+    if (c === null) {
+        const ansC = Math.sqrt(a * a + b * b);
+        resEl.innerHTML = `
+            <p class="text-sm text-gray-300">1. c² = a² + b² = ${a}² + ${b}² = ${Number((a * a + b * b).toFixed(4))}</p>
+            <p class="text-sm text-emerald-400 font-bold">2. Schuine zijde c = √${Number((a * a + b * b).toFixed(4))} ≈ ${Number(ansC.toFixed(2))}</p>`;
+    } else if (a === null) {
+        if (c <= b) { resEl.innerHTML = `<p class="text-sm text-rose-400">Schuine zijde c moet langer zijn dan b.</p>`; return; }
+        const diff = c * c - b * b;
+        resEl.innerHTML = `
+            <p class="text-sm text-gray-300">1. a² = c² − b² = ${c}² − ${b}² = ${Number(diff.toFixed(4))}</p>
+            <p class="text-sm text-emerald-400 font-bold">2. Rechthoekszijde a = √${Number(diff.toFixed(4))} ≈ ${Number(Math.sqrt(diff).toFixed(2))}</p>`;
+    } else if (b === null) {
+        if (c <= a) { resEl.innerHTML = `<p class="text-sm text-rose-400">Schuine zijde c moet langer zijn dan a.</p>`; return; }
+        const diff = c * c - a * a;
+        resEl.innerHTML = `
+            <p class="text-sm text-gray-300">1. b² = c² − a² = ${c}² − ${a}² = ${Number(diff.toFixed(4))}</p>
+            <p class="text-sm text-emerald-400 font-bold">2. Rechthoekszijde b = √${Number(diff.toFixed(4))} ≈ ${Number(Math.sqrt(diff).toFixed(2))}</p>`;
+    }
+}
+
+// =====================================================================
+// 4. INTERACTIEVE 3D FIGUREN (THREE.JS)
+// =====================================================================
+let scene3D, camera3D, renderer3D, controls3D, mesh3D, wireframeMesh3D;
+let current3DShape = 'cube';
+let is3DWireframe = false;
+let threeInitialized = false;
+
+function init3DScene() {
+    const container = document.getElementById('threeContainer');
+    if (!container || threeInitialized || typeof THREE === 'undefined') return;
+
+    const width = container.clientWidth || 640;
+    const height = container.clientHeight || 400;
+
+    scene3D = new THREE.Scene();
+    scene3D.background = new THREE.Color(0x0b0b14);
+
+    camera3D = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
+    camera3D.position.set(8, 7, 10);
+
+    renderer3D = new THREE.WebGLRenderer({ antialias: true });
+    renderer3D.setSize(width, height);
+    renderer3D.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    container.innerHTML = '';
+    container.appendChild(renderer3D.domElement);
+
+    if (typeof THREE.OrbitControls !== 'undefined') {
+        controls3D = new THREE.OrbitControls(camera3D, renderer3D.domElement);
+        controls3D.enableDamping = true;
+        controls3D.dampingFactor = 0.06;
+    }
+
+    scene3D.add(new THREE.AmbientLight(0xffffff, 0.65));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+    dirLight.position.set(10, 15, 10);
+    scene3D.add(dirLight);
+
+    const gridHelper = new THREE.GridHelper(16, 16, 0x7c5dfa, 0x1e1e2e);
+    gridHelper.position.y = -3;
+    scene3D.add(gridHelper);
+
+    threeInitialized = true;
+    build3DMesh();
     animate3D();
 }
 
+function resize3DScene() {
+    const container = document.getElementById('threeContainer');
+    if (!container || !renderer3D || !camera3D) return;
+    const w = container.clientWidth || 640;
+    const h = container.clientHeight || 400;
+    camera3D.aspect = w / h;
+    camera3D.updateProjectionMatrix();
+    renderer3D.setSize(w, h);
+}
+
 function animate3D() {
+    if (!threeInitialized) return;
     requestAnimationFrame(animate3D);
-    if (controls) controls.update();
-    if (renderer && scene && camera) {
-        renderer.render(scene, camera);
-    }
-}
-
-function update3DShapeParams() {
-    update3DShape();
-}
-
-function update3DShape() {
-    if (!scene) return;
-
-    if (currentMesh) {
-        scene.remove(currentMesh);
-        if (currentMesh.geometry) currentMesh.geometry.dispose();
-        if (currentMesh.material) currentMesh.material.dispose();
-    }
-
-    const shapeType = document.getElementById('shape3DSelect')?.value || 'cube';
-    const p1 = parseFloat(document.getElementById('param1Slider')?.value || 4);
-    const p2 = parseFloat(document.getElementById('param2Slider')?.value || 4);
-
-    const p1Label = document.getElementById('param1Label');
-    if (p1Label) {
-        p1Label.innerText = shapeType === 'sphere' ? 'Straal (r):' : (shapeType === 'cube' ? 'Breedte (b):' : 'Straal (r):');
-    }
-
-    const p1Val = document.getElementById('param1Val');
-    const p2Val = document.getElementById('param2Val');
-    if (p1Val) p1Val.innerText = `${p1.toFixed(1)} cm`;
-    if (p2Val) p2Val.innerText = `${p2.toFixed(1)} cm`;
-
-    const p2Container = document.getElementById('param2Container');
-    if (p2Container) {
-        p2Container.style.display = (shapeType === 'sphere') ? 'none' : 'block';
-    }
-
-    let geometry;
-    let volume = 0;
-    let surfaceArea = 0;
-
-    const r = p1 / 2;
-    const h = p2;
-
-    switch (shapeType) {
-        case 'cylinder':
-            geometry = new THREE.CylinderGeometry(r, r, h, 32);
-            volume = Math.PI * r * r * h;
-            surfaceArea = 2 * Math.PI * r * h + 2 * Math.PI * r * r;
-            break;
-
-        case 'sphere':
-            geometry = new THREE.SphereGeometry(r, 32, 32);
-            volume = (4 / 3) * Math.PI * Math.pow(r, 3);
-            surfaceArea = 4 * Math.PI * r * r;
-            break;
-
-        case 'cone':
-            geometry = new THREE.ConeGeometry(r, h, 32);
-            volume = (1 / 3) * Math.PI * r * r * h;
-            const slant = Math.sqrt(h * h + r * r);
-            surfaceArea = Math.PI * r * (r + slant);
-            break;
-
-        case 'pyramid':
-            geometry = new THREE.ConeGeometry(r * Math.SQRT2, h, 4);
-            const side = p1;
-            volume = (1 / 3) * side * side * h;
-            const slantPyramid = Math.sqrt(Math.pow(side / 2, 2) + h * h);
-            surfaceArea = side * side + 2 * side * slantPyramid;
-            break;
-
-        case 'cube':
-        default:
-            geometry = new THREE.BoxGeometry(p1, h, p1);
-            volume = p1 * p1 * h;
-            surfaceArea = 2 * (p1 * p1 + p1 * h + p1 * h);
-            break;
-    }
-
-    const material = new THREE.MeshPhongMaterial({
-        color: 0x6366f1,
-        emissive: 0x1e1b4b,
-        specular: 0x818cf8,
-        shininess: 30,
-        wireframe: isWireframe,
-        transparent: true,
-        opacity: 0.92
-    });
-
-    currentMesh = new THREE.Mesh(geometry, material);
-    currentMesh.position.y = (shapeType === 'sphere') ? r : (h / 2);
-
-    scene.add(currentMesh);
-
-    const volEl = document.getElementById('shape3DVolume');
-    const areaEl = document.getElementById('shape3DArea');
-    if (volEl) volEl.innerText = `${volume.toFixed(2)} cm³`;
-    if (areaEl) areaEl.innerText = `${surfaceArea.toFixed(2)} cm²`;
+    if (controls3D) controls3D.update();
+    if (renderer3D && scene3D && camera3D) renderer3D.render(scene3D, camera3D);
 }
 
 function change3DShape(shape) {
-    update3DShape();
+    current3DShape = shape;
+    const param1Label = document.getElementById('param1Label');
+    const param2Container = document.getElementById('param2Container');
+
+    if (shape === 'cube') {
+        param1Label.textContent = 'Breedte / Diepte (b):';
+        param2Container.classList.remove('hidden');
+    } else if (shape === 'sphere') {
+        param1Label.textContent = 'Straal (r):';
+        param2Container.classList.add('hidden');
+    } else if (shape === 'pyramid') {
+        param1Label.textContent = 'Grondvlak zijde (z):';
+        param2Container.classList.remove('hidden');
+    } else {
+        param1Label.textContent = 'Straal (r):';
+        param2Container.classList.remove('hidden');
+    }
+    update3DShapeParams();
+}
+
+function update3DShapeParams() {
+    const p1 = parseFloat(document.getElementById('param1Slider').value) || 4;
+    const p2 = parseFloat(document.getElementById('param2Slider').value) || 4;
+
+    document.getElementById('param1Val').textContent = `${p1.toFixed(1)} cm`;
+    document.getElementById('param2Val').textContent = `${p2.toFixed(1)} cm`;
+
+    let volume = 0, area = 0;
+    if (current3DShape === 'cube') {
+        volume = p1 * p1 * p2;
+        area = 2 * (p1 * p1) + 4 * (p1 * p2);
+    } else if (current3DShape === 'cylinder') {
+        volume = Math.PI * p1 * p1 * p2;
+        area = 2 * Math.PI * p1 * p1 + 2 * Math.PI * p1 * p2;
+    } else if (current3DShape === 'sphere') {
+        volume = (4 / 3) * Math.PI * Math.pow(p1, 3);
+        area = 4 * Math.PI * p1 * p1;
+    } else if (current3DShape === 'cone') {
+        const s = Math.hypot(p1, p2);
+        volume = (1 / 3) * Math.PI * p1 * p1 * p2;
+        area = Math.PI * p1 * p1 + Math.PI * p1 * s;
+    } else if (current3DShape === 'pyramid') {
+        const slant = Math.hypot(p1 / 2, p2);
+        volume = (1 / 3) * p1 * p1 * p2;
+        area = p1 * p1 + 2 * p1 * slant;
+    }
+
+    document.getElementById('shape3DVolume').textContent = `${volume.toFixed(2)} cm³`;
+    document.getElementById('shape3DArea').textContent = `${area.toFixed(2)} cm²`;
+
+    if (threeInitialized) build3DMesh(p1, p2);
+}
+
+function build3DMesh(p1 = 4, p2 = 4) {
+    if (!scene3D) return;
+    if (mesh3D) scene3D.remove(mesh3D);
+    if (wireframeMesh3D) scene3D.remove(wireframeMesh3D);
+
+    const s1 = p1 * 0.65;
+    const s2 = p2 * 0.65;
+    let geometry;
+
+    if (current3DShape === 'cube') geometry = new THREE.BoxGeometry(s1, s2, s1);
+    else if (current3DShape === 'cylinder') geometry = new THREE.CylinderGeometry(s1, s1, s2, 36);
+    else if (current3DShape === 'sphere') geometry = new THREE.SphereGeometry(s1, 36, 24);
+    else if (current3DShape === 'cone') geometry = new THREE.ConeGeometry(s1, s2, 36);
+    else if (current3DShape === 'pyramid') {
+        geometry = new THREE.ConeGeometry(s1 * 0.7071, s2, 4);
+        geometry.rotateY(Math.PI / 4);
+    }
+
+    const material = new THREE.MeshStandardMaterial({
+        color: 0x7c5dfa,
+        roughness: 0.35,
+        metalness: 0.15,
+        wireframe: is3DWireframe,
+        transparent: true,
+        opacity: is3DWireframe ? 1.0 : 0.9
+    });
+
+    mesh3D = new THREE.Mesh(geometry, material);
+    scene3D.add(mesh3D);
+
+    if (!is3DWireframe) {
+        const edges = new THREE.EdgesGeometry(geometry, 25);
+        wireframeMesh3D = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xe0e7ff, transparent: true, opacity: 0.6 }));
+        scene3D.add(wireframeMesh3D);
+    }
 }
 
 function toggle3DWireframe() {
-    isWireframe = !isWireframe;
-    const btn = document.getElementById('wireframeBtn');
-    if (btn) btn.innerText = `Wireframe: ${isWireframe ? 'AAN' : 'UIT'}`;
-    if (currentMesh && currentMesh.material) {
-        currentMesh.material.wireframe = isWireframe;
-    }
+    is3DWireframe = !is3DWireframe;
+    document.getElementById('wireframeBtn').textContent = is3DWireframe ? 'Wireframe: AAN' : 'Wireframe: UIT';
+    update3DShapeParams();
 }
 
 function reset3DCamera() {
-    if (camera) {
-        camera.position.set(8, 8, 12);
-        camera.lookAt(0, 0, 0);
-    }
-    if (controls) {
-        controls.target.set(0, 0, 0);
-        controls.update();
-    }
+    if (!camera3D) return;
+    camera3D.position.set(8, 7, 10);
+    if (controls3D) { controls3D.target.set(0, 0, 0); controls3D.update(); }
 }
 
-/* ==========================================
-   GRAFIEKEN (FUNCTION PLOTTER)
-   ========================================== */
-function drawFunction() {
-    const canvas = document.getElementById('graphCanvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    canvas.width = canvas.parentElement.clientWidth || 600;
-    canvas.height = canvas.parentElement.clientHeight || 450;
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    const cx = canvas.width / 2;
-    const cy = canvas.height / 2;
-    const scale = 40;
-
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.beginPath();
-    ctx.moveTo(cx, 0); ctx.lineTo(cx, canvas.height);
-    ctx.moveTo(0, cy); ctx.lineTo(canvas.width, cy);
-    ctx.stroke();
-
-    const expr = document.getElementById('functionInput')?.value || 'Math.sin(x)';
-    ctx.strokeStyle = '#0284c7';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-
-    let first = true;
-    for (let px = 0; px < canvas.width; px++) {
-        const x = (px - cx) / scale;
-        try {
-            const y = eval(expr);
-            const py = cy - (y * scale);
-            if (first) {
-                ctx.moveTo(px, py);
-                first = false;
-            } else {
-                ctx.lineTo(px, py);
-            }
-        } catch (e) {}
-    }
-    ctx.stroke();
-}
-
-function setGraphFunc(expr) {
-    const input = document.getElementById('functionInput');
-    if (input) input.value = expr;
-    drawFunction();
-}
-
-function resetGraphZoom() {
-    drawFunction();
-}
-
-/* ==========================================
-   OEFENSPEL (1e Klas VO)
-   ========================================== */
-let currentGameIndex = 0;
-let gameScore = 0;
+// =====================================================================
+// 5. GAMEN: HOOFDSTUKKEUZE, PUNTENJACHT & GEDEELDE TOOLBOX
+// =====================================================================
+let selectedGameChapter = 'h1_havo';
+let gameDifficulty = 1;
 let gameStreak = 0;
-let answeredCurrentQuestion = false;
+let currentGameAnswer = "";
+let questionStartTime = 0;
+let questionTimerInterval = null;
+let lastQuestionText = "";
 
-const gameQuestions = [
-    {
-        title: "Los de vergelijking op: 3x + 7 = 22",
-        choices: [
-            {
-                steps: [
-                    "Stap 1: Trek aan beide kanten 7 af → 3x = 15",
-                    "Stap 2: Deel beide kanten door 3 → x = 5"
-                ],
-                correct: true,
-                explanation: "Uitstekend! Eerst de losse getallen naar de rechterkant halen (balansmethode) en daarna delen door het getal voor x."
-            },
-            {
-                steps: [
-                    "Stap 1: Tel aan beide kanten 7 op → 3x = 29",
-                    "Stap 2: Deel beide kanten door 3 → x = 9,67"
-                ],
-                correct: false,
-                explanation: "Helaas! Als er +7 staat, moet je 7 AFTREKKEN aan beide kanten om het op te heffen."
-            },
-            {
-                steps: [
-                    "Stap 1: Deel meteen door 3 → x + 7 = 7,33",
-                    "Stap 2: Trek 7 af → x = -0,33"
-                ],
-                correct: false,
-                explanation: "Foutieve volgorde! Werk bij de balansmethode altijd eerst losse getallen weg voordat je deelt."
-            },
-            {
-                steps: [
-                    "Stap 1: Trek 22 af van 7 → 3x = -15",
-                    "Stap 2: Deel door 3 → x = -5"
-                ],
-                correct: false,
-                explanation: "Incorrect! Je moet 7 van 22 aftrekken (22 - 7 = 15), niet andersom."
-            }
+const CHAPTER_META = {
+    h1_havo: { title: "H1 [HAVO]: Rekenen met letters" },
+    h1_vmbo: { title: "H1 [VMBO-T]: Vlakke figuren" },
+    h2: { title: "Hoofdstuk 2: Oppervlakte en afstand" },
+    h3: { title: "Hoofdstuk 3: Formules en vergelijkingen" },
+    h4: { title: "Hoofdstuk 4: Statistiek" }
+};
+
+const CHAPTER_QUESTION_BANK = {
+    h1_havo: {
+        1: [
+            { para: "1.1 Haakjes wegwerken", q: "Herleid: (a + 3)(a + 5)", ans: "a² + 8a + 15", opts: ["a² + 8a + 15", "a² + 15a + 8", "2a + 8", "a² + 2a + 15"] },
+            { para: "1.1 Haakjes wegwerken", q: "Herleid: (x + 4)(x − 4)", ans: "x² − 16", opts: ["x² − 16", "x² + 16", "x² − 8x − 16", "2x − 16"] },
+            { para: "1.2 Breuken met letters", q: "Vereenvoudig de breuk: 18c / 24bc", ans: "3 / 4b", opts: ["3 / 4b", "3c / 4b", "6 / 8b", "3b / 4"] },
+            { para: "1.4 Machten", q: "Herleid: x² · x⁴", ans: "x⁶", opts: ["x⁶", "x⁸", "2x⁶", "x²"] },
+            { para: "1.6 Wetenschappelijke notatie", q: "Schrijf 862 000 in de wetenschappelijke notatie", ans: "8,62 · 10⁵", opts: ["8,62 · 10⁵", "86,2 · 10⁴", "8,62 · 10⁶", "0,862 · 10⁶"] }
+        ],
+        2: [
+            { para: "1.1 Haakjes wegwerken", q: "Herleid: (a + 5)²", ans: "a² + 10a + 25", opts: ["a² + 10a + 25", "a² + 25", "a² + 5a + 25", "2a + 10"] },
+            { para: "1.2 Breuken optellen", q: "Herleid: 3/x + 1/y", ans: "(3y + x) / xy", opts: ["(3y + x) / xy", "4 / (x + y)", "4 / xy", "(3x + y) / xy"] },
+            { para: "1.3 Breuken delen", q: "Bereken: 3/8 : 4/5", ans: "15/32", opts: ["15/32", "12/40", "32/15", "7/13"] },
+            { para: "1.4 Machten", q: "Herleid: 2a⁵ · 5a³", ans: "10a⁸", opts: ["10a⁸", "10a¹⁵", "7a⁸", "7a¹⁵"] }
+        ],
+        3: [
+            { para: "1.1 Haakjes wegwerken", q: "Herleid: (2a − 4)² − 6a", ans: "4a² − 22a + 16", opts: ["4a² − 22a + 16", "4a² − 6a + 16", "4a² − 14a − 16", "2a² − 22a + 16"] },
+            { para: "1.5 Macht van een macht", q: "Herleid: (a⁵)³ · 2a⁶", ans: "2a²¹", opts: ["2a²¹", "2a¹⁴", "2a⁹⁰", "2a¹⁵"] },
+            { para: "1.6 Wetenschappelijke notatie", q: "Schrijf 0,000 000 5 in de wetenschappelijke notatie", ans: "5 · 10⁻⁷", opts: ["5 · 10⁻⁷", "5 · 10⁻⁶", "5 · 10⁷", "0,5 · 10⁻⁶"] }
+        ],
+        4: [
+            { para: "1.1 Uitdrukkingen herleiden", q: "Herleid: (x + 3)(x − 5) − 2(x + 9)", ans: "x² − 4x − 33", opts: ["x² − 4x − 33", "x² − 2x − 33", "x² − 4x + 3", "x² + 4x − 33"] },
+            { para: "1.5 Macht van een product", q: "Herleid: (−4p)⁴", ans: "256p⁴", opts: ["256p⁴", "−256p⁴", "−16p⁴", "16p⁴"] }
         ]
     },
-    {
-        title: "Los de vergelijking met haakjes op: 2(x + 4) = 18",
-        choices: [
-            {
-                steps: [
-                    "Stap 1: Werk de haakjes uit → 2x + 8 = 18",
-                    "Stap 2: Trek aan beide kanten 8 af → 2x = 10",
-                    "Stap 3: Deel door 2 → x = 5"
-                ],
-                correct: true,
-                explanation: "Klopt helemaal! Haakjes wegwerken (2 · x en 2 · 4) is de standaard eerste stap."
-            },
-            {
-                steps: [
-                    "Stap 1: Werk haakjes uit → 2x + 4 = 18",
-                    "Stap 2: Trek 4 af → 2x = 14",
-                    "Stap 3: Deel door 2 → x = 7"
-                ],
-                correct: false,
-                explanation: "Pas op! Vergeet niet om de 2 ook met de 4 binnen de haakjes te vermenigvuldigen (2 · 4 = 8)."
-            },
-            {
-                steps: [
-                    "Stap 1: Trek 4 af van 18 → 2x = 14",
-                    "Stap 2: Deel door 2 → x = 7"
-                ],
-                correct: false,
-                explanation: "Onjuist! Je kunt de 4 niet zomaar aftrekken zonder eerst de haakjes weg te werken."
-            },
-            {
-                steps: [
-                    "Stap 1: Deel door 2 → x + 4 = 9",
-                    "Stap 2: Tel 4 op → x = 13"
-                ],
-                correct: false,
-                explanation: "Bijna, maar in Stap 2 moet je 4 AFTREKKEN van 9 (9 - 4 = 5)."
-            }
+    h1_vmbo: {
+        1: [
+            { para: "1.1 Namen van vlakke figuren", q: "Welke vierhoek heeft vier even lange zijden en vier rechte hoeken?", ans: "Vierkant", opts: ["Vierkant", "Ruit", "Parallellogram", "Trapezium"] },
+            { para: "1.2 Hoeken in driehoeken", q: "Hoeveel graden zijn alle hoeken van een driehoek samen?", ans: "180°", opts: ["180°", "360°", "90°", "270°"] },
+            { para: "1.6 Hoeken in vierhoeken", q: "Hoeveel graden zijn alle hoeken van een vierhoek samen?", ans: "360°", opts: ["360°", "180°", "540°", "240°"] }
+        ],
+        2: [
+            { para: "1.2 Hoeken in driehoeken", q: "In △ABC is ∠A = 27° en ∠B = 98°. Bereken ∠C.", ans: "55°", opts: ["55°", "65°", "45°", "125°"] },
+            { para: "1.6 Hoeken in vierhoeken", q: "In vierhoek ABCD zijn drie hoeken 112°, 90° en 63°. Bereken de vierde hoek.", ans: "95°", opts: ["95°", "85°", "105°", "75°"] }
+        ],
+        3: [
+            { para: "1.2 Gelijkbenige driehoek", q: "In een gelijkbenige driehoek is de tophoek 126°. Hoe groot is elk van de twee basishoeken?", ans: "27°", opts: ["27°", "54°", "63°", "36°"] },
+            { para: "1.6 Parallellogram", q: "In parallellogram EFGH is ∠E = 72°. Hoe groot is ∠H?", ans: "108°", opts: ["108°", "72°", "144°", "90°"] }
+        ],
+        4: [
+            { para: "1.6 Veelhoeken", q: "Hoeveel graden zijn de hoeken van een vijfhoek samen?", ans: "540°", opts: ["540°", "360°", "720°", "450°"] }
         ]
     },
-    {
-        title: "Los op met x aan beide kanten: 5x - 3 = 2x + 12",
-        choices: [
-            {
-                steps: [
-                    "Stap 1: Trek aan beide kanten 2x af → 3x - 3 = 12",
-                    "Stap 2: Tel aan beide kanten 3 op → 3x = 15",
-                    "Stap 3: Deel beide kanten door 3 → x = 5"
-                ],
-                correct: true,
-                explanation: "Perfect! Eerst de kleinste x naar links halen, daarna het losse getal naar rechts."
-            },
-            {
-                steps: [
-                    "Stap 1: Tel 2x op aan beide kanten → 7x - 3 = 12",
-                    "Stap 2: Tel 3 op → 7x = 15",
-                    "Stap 3: Deel door 7 → x = 2,14"
-                ],
-                correct: false,
-                explanation: "Onjuist! Om +2x weg te werken aan de rechterkant moet je 2x aftrekken, niet optellen."
-            },
-            {
-                steps: [
-                    "Stap 1: Tel 3 op → 5x = 2x + 15",
-                    "Stap 2: Deel door 5 → x = 2x + 3"
-                ],
-                correct: false,
-                explanation: "Fout! Je mag niet delen als er aan de rechterkant nog een term met x staat."
-            },
-            {
-                steps: [
-                    "Stap 1: Trek 5x af → -3 = -3x + 12",
-                    "Stap 2: Trek 12 af → -15 = -3x",
-                    "Stap 3: Deel door -3 → x = -5"
-                ],
-                correct: false,
-                explanation: "Reken-foutje in stap 3: -15 gedeeld door -3 is positief 5, niet -5."
-            }
+    h2: {
+        1: [
+            { para: "Voorkennis Eenheden", q: "Hoeveel m² is 7 hectare (7 ha)?", ans: "70 000 m²", opts: ["70 000 m²", "700 m²", "7 000 m²", "700 000 m²"] },
+            { para: "2.1 Oppervlakte driehoek", q: "Welke formule hoort bij de oppervlakte van een driehoek?", ans: "0,5 × zijde × bijbehorende hoogte", opts: ["0,5 × zijde × bijbehorende hoogte", "zijde × bijbehorende hoogte", "lengte + breedte", "2 × zijde × hoogte"] }
+        ],
+        2: [
+            { para: "2.1 Oppervlakte driehoek", q: "Bereken de oppervlakte van △DEF met zijde EF = 28 mm en hoogte DG = 24 mm.", ans: "336 mm²", opts: ["336 mm²", "672 mm²", "52 mm²", "168 mm²"] },
+            { para: "2.4 Oppervlakte ruimtefiguren", q: "Een kubus heeft ribben van 5 cm. Wat is de totale oppervlakte van de buitenkant?", ans: "150 cm²", opts: ["150 cm²", "125 cm²", "25 cm²", "100 cm²"] }
+        ],
+        3: [
+            { para: "2.4 Oppervlakte balk", q: "Een balk is 15 cm lang, 5 cm breed en 4 cm hoog. Bereken de totale oppervlakte.", ans: "310 cm²", opts: ["310 cm²", "300 cm²", "155 cm²", "240 cm²"] }
+        ],
+        4: [
+            { para: "2.7 Ingeschreven cirkel", q: "Wat is het middelpunt van de ingeschreven cirkel van een driehoek?", ans: "Snijpunt van de bissectrices", opts: ["Snijpunt van de bissectrices", "Snijpunt van de middelloodlijnen", "Snijpunt van de hoogtelijnen", "Het midden van de langste zijde"] }
         ]
     },
-    {
-        title: "Bereken de oppervlakte van een driehoek met basis = 8 cm en hoogte = 5 cm",
-        choices: [
-            {
-                steps: [
-                    "Stap 1: Gebruik de formule Oppervlakte = 0,5 · basis · hoogte",
-                    "Stap 2: Vul de maten in → 0,5 · 8 · 5",
-                    "Stap 3: Reken uit → 4 · 5 = 20 cm²"
-                ],
-                correct: true,
-                explanation: "Helemaal goed! Vergeet bij een driehoek nooit te vermenigvuldigen met 0,5 (of te delen door 2)."
-            },
-            {
-                steps: [
-                    "Stap 1: Gebruik de formule Oppervlakte = basis · hoogte",
-                    "Stap 2: Vul in → 8 · 5 = 40 cm²"
-                ],
-                correct: false,
-                explanation: "Fout! Dit is de formule voor een rechthoek. Een driehoek is precies de helft daarvan."
-            },
-            {
-                steps: [
-                    "Stap 1: Tel alle zijden op → 8 + 5 + 5 = 18 cm²"
-                ],
-                correct: false,
-                explanation: "Onjuist! Dit berekent de omtrek, niet de oppervlakte."
-            },
-            {
-                steps: [
-                    "Stap 1: Kwadrateer de basis → 8² = 64",
-                    "Stap 2: Deel door hoogte → 64 / 5 = 12,8 cm²"
-                ],
-                correct: false,
-                explanation: "Onjuist! Kwadrateren is niet van toepassing bij de oppervlakte van een standaard driehoek."
-            }
+    h3: {
+        1: [
+            { para: "Voorkennis Formules", q: "Bij inkomsten hoort: inkomsten (€) = 3 + 4t. Hoeveel verdien je bij t = 3 uur?", ans: "€15", opts: ["€15", "€12", "€21", "€10"] },
+            { para: "3.1 Oplossen met grafieken", q: "Wat vind je bij het snijpunt van twee grafieken?", ans: "Het punt waar beide formules dezelfde uitkomst hebben", opts: ["Het punt waar beide formules dezelfde uitkomst hebben", "Altijd het beginpunt (0,0)", "Alleen het hoogste punt", "De steilste helling"] }
+        ],
+        2: [
+            { para: "3.3 De balansmethode", q: "Los op met de balansmethode: 5x + 8 = 33", ans: "x = 5", opts: ["x = 5", "x = 8,2", "x = 4", "x = 25"] },
+            { para: "3.3 De balansmethode", q: "Los op: 7x − 4 = 3x + 16", ans: "x = 5", opts: ["x = 5", "x = 3", "x = 2", "x = 4"] }
+        ],
+        3: [
+            { para: "3.4 Vergelijkingen met haakjes", q: "Los op: 3(x + 4) = 27", ans: "x = 5", opts: ["x = 5", "x = 9", "x = 7,67", "x = 13"] }
+        ],
+        4: [
+            { para: "3.6 Formule van een lijn", q: "Een lijn gaat door (0, 5) en (2, 11). Wat is de formule van deze lijn?", ans: "y = 3x + 5", opts: ["y = 3x + 5", "y = 6x + 5", "y = 5x + 3", "y = 3x + 11"] }
+        ]
+    },
+    h4: {
+        1: [
+            { para: "4.1 Nieuwe prijs", q: "Een trui van €40 krijgt 25% korting. Wat is de nieuwe prijs?", ans: "€30", opts: ["€30", "€10", "€35", "€50"] },
+            { para: "4.5 Gemiddelde, mediaan en modus", q: "Wat is de modus van de getallen: 4, 7, 5, 7, 8, 7, 6?", ans: "7", opts: ["7", "6", "6,3", "8"] }
+        ],
+        2: [
+            { para: "4.4 Cirkeldiagram", q: "In een enquête kiest 35% voor fietsen. Hoeveel graden is de sectorhoek?", ans: "126°", opts: ["126°", "35°", "70°", "105°"] }
+        ],
+        3: [
+            { para: "4.2 Toename en afname", q: "Een prijs stijgt van €80 naar €100. Hoeveel procent is de toename?", ans: "25%", opts: ["25%", "20%", "80%", "125%"] }
+        ],
+        4: [
+            { para: "4.1 Oude prijs terugrekenen", q: "Na 20% korting kost een jas €64. Wat was de oorspronkelijke prijs?", ans: "€80", opts: ["€80", "€76,80", "€84", "€72"] }
         ]
     }
-];
+};
 
-function startNewGame() {
-    currentGameIndex = 0;
-    gameScore = 0;
-    gameStreak = 0;
-    updateGameHeader();
-    loadQuestion();
+const LEVEL_DURATIONS_SEC = { 1: 60, 2: 120, 3: 210, 4: 300 };
+const LEVEL_NAMES = { 1: "Niveau 1: Basis", 2: "Niveau 2: Gevorderd", 3: "Niveau 3: Expert", 4: "Niveau 4: Meester" };
+
+function formatSecondsMMSS(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    return `${Math.floor(s / 60)}:${(s % 60) < 10 ? '0' : ''}${s % 60}`;
 }
 
-function updateGameHeader() {
-    const scoreEl = document.getElementById('gameScore');
-    const streakEl = document.getElementById('gameStreak');
-    const totalEl = document.getElementById('totalQuestionsCount');
+function updatePointsUI() {
+    const clamped = Math.min(totalGamePoints, TARGET_POINTS_FOR_SUBWAY);
+    const pct = (clamped / TARGET_POINTS_FOR_SUBWAY) * 100;
 
-    if (scoreEl) scoreEl.innerText = gameScore;
-    if (streakEl) streakEl.innerText = gameStreak;
-    if (totalEl) totalEl.innerText = gameQuestions.length;
-}
+    const bar = document.getElementById('points-progress-bar');
+    const text = document.getElementById('points-progress-text');
+    const dashPts = document.getElementById('dash-game-points');
+    const navBadge = document.getElementById('nav-points-badge');
+    const inlineTotal = document.getElementById('game-earned-total-inline');
+    const unlockBtn = document.getElementById('unlock-subway-btn');
+    const unlockIcon = document.getElementById('unlock-subway-icon');
+    const unlockLabel = document.getElementById('unlock-subway-label');
 
-function loadQuestion() {
-    answeredCurrentQuestion = false;
-    const q = gameQuestions[currentGameIndex];
+    if (bar) bar.style.width = `${pct}%`;
+    if (text) text.textContent = `${totalGamePoints.toFixed(2)} / 10.00 punten`;
+    if (dashPts) dashPts.textContent = totalGamePoints.toFixed(2);
+    if (navBadge) navBadge.textContent = `${Math.floor(totalGamePoints)}/10`;
+    if (inlineTotal) inlineTotal.textContent = `${totalGamePoints.toFixed(2)} pt`;
 
-    const qNum = document.getElementById('questionNum');
-    const qTitle = document.getElementById('questionTitle');
-    if (qNum) qNum.innerText = currentGameIndex + 1;
-    if (qTitle) qTitle.innerText = q.title;
-
-    const feedbackEl = document.getElementById('gameFeedback');
-    if (feedbackEl) {
-        feedbackEl.classList.add('hidden');
-        feedbackEl.className = "hidden p-4 rounded-xl text-center text-xs sm:text-sm font-semibold transition-all";
+    if (unlockBtn && unlockIcon && unlockLabel) {
+        if (totalGamePoints >= TARGET_POINTS_FOR_SUBWAY) {
+            unlockBtn.disabled = false;
+            unlockBtn.className = "w-full md:w-auto px-5 py-3.5 rounded-2xl font-display font-bold text-sm flex items-center justify-center gap-2.5 transition-all fiowis-btn-primary text-white cursor-pointer";
+            unlockIcon.className = "fa-solid fa-play";
+            unlockLabel.textContent = "Speel Metro Runner!";
+        } else {
+            const rem = Math.max(0, TARGET_POINTS_FOR_SUBWAY - totalGamePoints);
+            unlockBtn.disabled = true;
+            unlockBtn.className = "w-full md:w-auto px-5 py-3.5 rounded-2xl font-display font-bold text-sm flex items-center justify-center gap-2.5 transition-all bg-white/5 text-gray-500 border border-white/10 cursor-not-allowed";
+            unlockIcon.className = "fa-solid fa-lock";
+            unlockLabel.textContent = `Metro Runner (nog ${rem.toFixed(2)} pt)`;
+        }
     }
+}
 
-    const nextContainer = document.getElementById('nextQuestionContainer');
-    if (nextContainer) nextContainer.classList.add('hidden');
+function openChapterSelection() {
+    stopQuestionTimer();
+    closeAllToolWidgets();
+    document.getElementById('game-play-screen').classList.add('hidden');
+    document.getElementById('game-start-screen').classList.remove('hidden');
+}
 
-    const choicesContainer = document.getElementById('choicesContainer');
-    if (!choicesContainer) return;
+function selectGameChapter(chapterKey) {
+    selectedGameChapter = CHAPTER_QUESTION_BANK[chapterKey] ? chapterKey : 'h1_havo';
+    lastQuestionText = "";
+    const titleEl = document.getElementById('active-chapter-title');
+    if (titleEl && CHAPTER_META[selectedGameChapter]) {
+        titleEl.textContent = CHAPTER_META[selectedGameChapter].title;
+    }
+    document.getElementById('game-start-screen').classList.add('hidden');
+    document.getElementById('game-play-screen').classList.remove('hidden');
+    setGameDifficulty(1);
+}
 
-    choicesContainer.innerHTML = '';
-
-    q.choices.forEach((choice, idx) => {
-        const card = document.createElement('div');
-        card.className = "bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 dark:hover:border-emerald-500 rounded-xl p-4 cursor-pointer transition flex flex-col justify-between space-y-3 group shadow-sm";
-        card.onclick = () => selectChoice(idx);
-
-        let stepsHTML = `<div class="space-y-1.5 text-xs text-slate-700 dark:text-slate-300 font-mono">`;
-        choice.steps.forEach(step => {
-            stepsHTML += `<div class="bg-white dark:bg-slate-800 p-2 rounded-lg border border-slate-100 dark:border-slate-700/60">${step}</div>`;
-        });
-        stepsHTML += `</div>`;
-
-        card.innerHTML = `
-            <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-700/50 pb-2">
-                <span class="font-bold text-xs text-slate-500 dark:text-slate-400 group-hover:text-emerald-600">Optie ${String.fromCharCode(65 + idx)}</span>
-                <i class="fa-regular fa-circle text-slate-300 dark:text-slate-600 group-hover:text-emerald-500 text-sm"></i>
-            </div>
-            ${stepsHTML}
-        `;
-        choicesContainer.appendChild(card);
+function setGameDifficulty(lvl) {
+    gameDifficulty = lvl;
+    [1, 2, 3, 4].forEach(n => {
+        const btn = document.getElementById(`lvl-btn-${n}`);
+        if (btn) {
+            btn.className = (n === lvl)
+                ? "px-2.5 py-1 rounded-lg bg-fiowis-primary text-white font-bold"
+                : "px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-gray-300 font-bold";
+        }
     });
+    const badge = document.getElementById('game-level-badge');
+    if (badge) badge.textContent = LEVEL_NAMES[lvl];
+    generateNextMathQuestion();
 }
 
-function selectChoice(choiceIndex) {
-    if (answeredCurrentQuestion) return;
-    answeredCurrentQuestion = true;
+function stopQuestionTimer() {
+    if (questionTimerInterval) {
+        clearInterval(questionTimerInterval);
+        questionTimerInterval = null;
+    }
+}
 
-    const q = gameQuestions[currentGameIndex];
-    const selected = q.choices[choiceIndex];
-    const feedbackEl = document.getElementById('gameFeedback');
+function getCurrentPotentialPoints() {
+    const maxSec = LEVEL_DURATIONS_SEC[gameDifficulty] || 60;
+    const elapsedSec = (Date.now() - questionStartTime) / 1000;
+    const ratio = Math.min(1, Math.max(0, elapsedSec / maxSec));
+    const pts = 2.0 - ratio * 1.75;
+    return Math.max(0.25, Number(pts.toFixed(2)));
+}
 
-    if (selected.correct) {
-        gameScore += 10 + (gameStreak * 2);
+function generateNextMathQuestion() {
+    stopQuestionTimer();
+
+    const nextBtnWrap = document.getElementById('game-next-btn-wrapper');
+    if (nextBtnWrap) nextBtnWrap.classList.add('hidden');
+
+    const lastEarnedEl = document.getElementById('game-last-earned');
+    if (lastEarnedEl && lastEarnedEl.dataset.keep !== 'true') lastEarnedEl.textContent = '';
+    if (lastEarnedEl) delete lastEarnedEl.dataset.keep;
+
+    const chapterBank = CHAPTER_QUESTION_BANK[selectedGameChapter] || CHAPTER_QUESTION_BANK.h1_havo;
+    const pool = chapterBank[gameDifficulty] || chapterBank[1];
+
+    let candidates = pool.filter(item => item.q !== lastQuestionText);
+    if (candidates.length === 0) candidates = pool;
+    const picked = candidates[Math.floor(Math.random() * candidates.length)];
+
+    lastQuestionText = picked.q;
+    currentGameAnswer = picked.ans;
+
+    document.getElementById('game-paragraaf-tag').textContent = `Paragraaf ${picked.para}`;
+    document.getElementById('game-question').textContent = picked.q;
+
+    const optionsContainer = document.getElementById('game-options');
+    optionsContainer.innerHTML = '';
+    const shuffled = [...picked.opts].sort(() => Math.random() - 0.5);
+
+    shuffled.forEach(val => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.value = String(val);
+        btn.className = "py-3.5 px-4 rounded-2xl bg-white/5 hover:bg-fiowis-primary/30 border border-white/10 hover:border-fiowis-primary font-display text-base sm:text-lg font-bold text-white transition-all active:scale-95";
+        btn.textContent = val;
+        btn.onclick = () => submitMathGameAnswer(val, btn);
+        optionsContainer.appendChild(btn);
+    });
+
+    questionStartTime = Date.now();
+    const maxSec = LEVEL_DURATIONS_SEC[gameDifficulty] || 60;
+    document.getElementById('question-duration-label').textContent = `Tijdslimiet niveau ${gameDifficulty}: ${formatSecondsMMSS(maxSec)} (2,00 pt → 0,25 pt)`;
+
+    const updateTimerVisuals = () => {
+        const elapsedSec = (Date.now() - questionStartTime) / 1000;
+        const pctLeft = Math.max(0, 100 - (elapsedSec / maxSec) * 100);
+        const pot = getCurrentPotentialPoints();
+        document.getElementById('question-decay-bar').style.width = `${pctLeft}%`;
+        document.getElementById('game-potential-points').textContent = pot.toFixed(2);
+        document.getElementById('question-elapsed-text').textContent = `${formatSecondsMMSS(Math.min(elapsedSec, maxSec))} / ${formatSecondsMMSS(maxSec)}`;
+    };
+
+    updateTimerVisuals();
+    questionTimerInterval = setInterval(updateTimerVisuals, 250);
+}
+
+function submitMathGameAnswer(chosen, btnEl) {
+    const feedbackEl = document.getElementById('game-last-earned');
+    const allOptionBtns = document.querySelectorAll('#game-options button');
+
+    allOptionBtns.forEach(b => { b.disabled = true; b.classList.add('cursor-default'); });
+    stopQuestionTimer();
+
+    if (String(chosen) === String(currentGameAnswer)) {
+        btnEl.classList.remove('bg-white/5', 'border-white/10');
+        btnEl.classList.add('bg-emerald-500/30', 'border-emerald-400', 'text-emerald-200');
+
+        const earned = getCurrentPotentialPoints();
+        totalGamePoints = Number((totalGamePoints + earned).toFixed(2));
         gameStreak++;
-        if (feedbackEl) {
-            feedbackEl.className = "p-4 rounded-xl text-center text-xs sm:text-sm font-semibold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800";
-            feedbackEl.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600 mr-1.5"></i> ${selected.explanation}`;
+        addXP(10);
+
+        document.getElementById('game-streak').textContent = `${gameStreak} 🔥`;
+        feedbackEl.className = "min-h-[1.5rem] text-xs sm:text-sm font-semibold text-emerald-400 mt-2";
+        feedbackEl.textContent = `Goed! +${earned.toFixed(2)} punten verdiend!`;
+        feedbackEl.dataset.keep = 'true';
+
+        updatePointsUI();
+
+        if (totalGamePoints >= TARGET_POINTS_FOR_SUBWAY) {
+            feedbackEl.className = "min-h-[1.5rem] text-xs sm:text-sm font-bold text-amber-300 mt-2";
+            feedbackEl.textContent = "🎉 10 punten behaald! Klik rechtsboven op 'Speel Metro Runner!' om te beginnen.";
+        } else {
+            setTimeout(() => {
+                if (gameStreak === 2 && gameDifficulty < 2) setGameDifficulty(2);
+                else if (gameStreak === 4 && gameDifficulty < 3) setGameDifficulty(3);
+                else if (gameStreak === 6 && gameDifficulty < 4) setGameDifficulty(4);
+                else generateNextMathQuestion();
+            }, 550);
         }
     } else {
         gameStreak = 0;
-        if (feedbackEl) {
-            feedbackEl.className = "p-4 rounded-xl text-center text-xs sm:text-sm font-semibold bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-800";
-            feedbackEl.innerHTML = `<i class="fa-solid fa-circle-xmark text-rose-600 mr-1.5"></i> ${selected.explanation}`;
+        document.getElementById('game-streak').textContent = `0 🔥`;
+        btnEl.classList.remove('bg-white/5', 'border-white/10');
+        btnEl.classList.add('bg-rose-500/30', 'border-rose-500', 'text-rose-200');
+
+        allOptionBtns.forEach(b => {
+            if (String(b.dataset.value) === String(currentGameAnswer)) {
+                b.classList.remove('bg-white/5', 'border-white/10');
+                b.classList.add('bg-emerald-500/30', 'border-emerald-400', 'text-emerald-200');
+            }
+        });
+
+        updatePointsUI();
+        feedbackEl.className = "min-h-[1.5rem] text-xs sm:text-sm font-semibold text-rose-400 mt-2";
+        feedbackEl.innerHTML = `Fout! Het juiste antwoord is <strong class="text-emerald-400 underline">${currentGameAnswer}</strong> (je behoudt je ${totalGamePoints.toFixed(2)} punten).`;
+        document.getElementById('game-next-btn-wrapper').classList.remove('hidden');
+    }
+}
+
+function resetGamePoints() {
+    totalGamePoints = 0;
+    gameStreak = 0;
+    document.getElementById('game-streak').textContent = `0 🔥`;
+    const feedbackEl = document.getElementById('game-last-earned');
+    if (feedbackEl) { delete feedbackEl.dataset.keep; feedbackEl.textContent = ''; }
+    document.getElementById('game-next-btn-wrapper').classList.add('hidden');
+    updatePointsUI();
+    setGameDifficulty(1);
+}
+
+// --- Gedeelde Toolbox (Assenstelsel + Geodriehoek + Passer + Rekenmachine) ---
+let pencilSelected = false;
+let geoOnBoard = false;
+let geoState = { x: 240, y: 200, angleDeg: 0, size: 155 };
+let compassOnBoard = false;
+let compassState = { cx: 260, cy: 170, radius: 84, angle: 0, isSweeping: false, sweepStartAngle: 0, sweepDelta: 0 };
+let tbStrokes = [];
+let tbActiveAction = null;
+let tbDragOffset = { x: 0, y: 0 };
+let tbCurrentDraft = null;
+let tbSnapEdge = null;
+let tbInitialized = false;
+let openWidgets = { assenstelsel: false, rekenmachine: false };
+
+function updateWidgetButtonsUI() {
+    document.querySelectorAll('.btn-toggle-assenstelsel').forEach(btn => {
+        btn.classList.toggle('ring-2', openWidgets.assenstelsel);
+        btn.classList.toggle('ring-fiowis-primary', openWidgets.assenstelsel);
+    });
+    document.querySelectorAll('.btn-toggle-rekenmachine').forEach(btn => {
+        btn.classList.toggle('ring-2', openWidgets.rekenmachine);
+        btn.classList.toggle('ring-fiowis-primary', openWidgets.rekenmachine);
+    });
+}
+
+function syncSharedContainerVisibility() {
+    const container = document.getElementById('shared-tools-container');
+    const assenEl = document.getElementById('widget-assenstelsel');
+    const calcEl = document.getElementById('widget-rekenmachine');
+    if (!container || !assenEl || !calcEl) return;
+
+    assenEl.classList.toggle('hidden', !openWidgets.assenstelsel);
+    calcEl.classList.toggle('hidden', !openWidgets.rekenmachine);
+    container.classList.toggle('hidden', !(openWidgets.assenstelsel || openWidgets.rekenmachine));
+    updateWidgetButtonsUI();
+}
+
+function toggleToolWidget(widgetName, mountId) {
+    const container = document.getElementById('shared-tools-container');
+    const mount = document.getElementById(mountId);
+    if (!container || !mount) return;
+
+    if (container.parentElement !== mount) {
+        mount.appendChild(container);
+        openWidgets.assenstelsel = false;
+        openWidgets.rekenmachine = false;
+    }
+
+    openWidgets[widgetName] = !openWidgets[widgetName];
+    syncSharedContainerVisibility();
+
+    if (openWidgets.assenstelsel) {
+        if (!tbInitialized) {
+            initGameToolboxEvents();
+            tbInitialized = true;
+        }
+        setTimeout(renderGameToolbox, 35);
+    }
+}
+
+function closeToolWidget(widgetName) {
+    openWidgets[widgetName] = false;
+    syncSharedContainerVisibility();
+}
+
+function closeAllToolWidgets() {
+    openWidgets.assenstelsel = false;
+    openWidgets.rekenmachine = false;
+    syncSharedContainerVisibility();
+}
+
+function updateTrayAndHintUI() {
+    const pencilBtn = document.getElementById('tray-btn-pencil');
+    if (pencilBtn) {
+        pencilBtn.className = pencilSelected
+            ? "w-full p-2.5 rounded-xl border border-sky-400 bg-sky-500/25 text-left transition-all flex items-center gap-2.5 shadow-lg shadow-sky-500/15"
+            : "w-full p-2.5 rounded-xl border border-white/10 bg-white/5 hover:bg-fiowis-primary/25 text-left transition-all flex items-center gap-2.5";
+    }
+    const geoStatus = document.getElementById('tray-geo-status');
+    if (geoStatus) geoStatus.textContent = geoOnBoard ? "Ligt op het assenstelsel" : "Sleep op het assenstelsel";
+    const compStatus = document.getElementById('tray-compass-status');
+    if (compStatus) compStatus.textContent = compassOnBoard ? "Staat op het assenstelsel" : "Sleep op het assenstelsel";
+    const geoBar = document.getElementById('geo-controls-bar');
+    if (geoBar) geoBar.classList.toggle('hidden', !geoOnBoard);
+}
+
+function activatePencilTool() {
+    pencilSelected = !pencilSelected;
+    updateTrayAndHintUI();
+    renderGameToolbox();
+}
+
+function startDragFromTray(e, toolType) {
+    if (e.cancelable) e.preventDefault();
+    const canvas = document.getElementById('game-toolbox-canvas');
+    if (!canvas) return;
+
+    const onPointerMove = (ev) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = ev.clientX - rect.left;
+        const y = ev.clientY - rect.top;
+        if (x >= 0 && x <= rect.width && y >= 0 && y <= rect.height) {
+            if (toolType === 'geo') { geoOnBoard = true; geoState.x = x; geoState.y = y; }
+            else if (toolType === 'compass') { compassOnBoard = true; compassState.cx = x; compassState.cy = y; }
+            updateTrayAndHintUI();
+            renderGameToolbox();
+        }
+    };
+
+    const onPointerUp = (ev) => {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+        const rect = canvas.getBoundingClientRect();
+        const x = ev.clientX - rect.left;
+        const y = ev.clientY - rect.top;
+        const targetX = (x >= 0 && x <= rect.width) ? x : rect.width * 0.5;
+        const targetY = (y >= 0 && y <= rect.height) ? y : rect.height * 0.58;
+
+        if (toolType === 'geo') { geoOnBoard = true; geoState.x = targetX; geoState.y = targetY; }
+        else if (toolType === 'compass') { compassOnBoard = true; compassState.cx = targetX; compassState.cy = targetY; }
+        updateTrayAndHintUI();
+        renderGameToolbox();
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+}
+
+function returnToolsToTray() {
+    geoOnBoard = false;
+    compassOnBoard = false;
+    tbSnapEdge = null;
+    updateTrayAndHintUI();
+    renderGameToolbox();
+}
+
+function updateToolboxGeoAngle(deg) {
+    geoState.angleDeg = Number(deg) || 0;
+    const valEl = document.getElementById('geo-angle-value');
+    if (valEl) valEl.textContent = `${geoState.angleDeg}°`;
+    renderGameToolbox();
+}
+
+function clearToolboxCanvas() {
+    tbStrokes = [];
+    tbCurrentDraft = null;
+    tbSnapEdge = null;
+    renderGameToolbox();
+}
+
+function isPointInsideGeo(px, py) {
+    if (!geoOnBoard) return false;
+    const rad = (-geoState.angleDeg * Math.PI) / 180;
+    const dx = px - geoState.x;
+    const dy = py - geoState.y;
+    const lx = dx * Math.cos(rad) - dy * Math.sin(rad);
+    const ly = dx * Math.sin(rad) + dy * Math.cos(rad);
+    const s = geoState.size;
+    return ly <= -14 && ly >= (-s + 14) && Math.abs(lx) <= (s + ly - 14);
+}
+
+function getGeoEdgesWorld() {
+    const rad = (geoState.angleDeg * Math.PI) / 180;
+    const cos = Math.cos(rad), sin = Math.sin(rad), s = geoState.size;
+    const toWorld = (lx, ly) => ({ x: geoState.x + lx * cos - ly * sin, y: geoState.y + lx * sin + ly * cos });
+    return [
+        { id: 'base', a: toWorld(-s, 0), b: toWorld(s, 0) },
+        { id: 'left', a: toWorld(-s, 0), b: toWorld(0, -s) },
+        { id: 'right', a: toWorld(s, 0), b: toWorld(0, -s) },
+        { id: 'perp', a: toWorld(0, 0), b: toWorld(0, -s) }
+    ];
+}
+
+function projectPointOnSegment(p, a, b) {
+    const vx = b.x - a.x, vy = b.y - a.y, lenSq = vx * vx + vy * vy;
+    if (lenSq === 0) return { x: a.x, y: a.y, dist: Math.hypot(p.x - a.x, p.y - a.y) };
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / lenSq));
+    const projX = a.x + t * vx, projY = a.y + t * vy;
+    return { x: projX, y: projY, dist: Math.hypot(p.x - projX, p.y - projY) };
+}
+
+function snapToGeoEdge(pos, preferredEdge = null, threshold = 24) {
+    if (!geoOnBoard) return { pos, edge: null };
+    const edges = getGeoEdgesWorld();
+    if (preferredEdge) {
+        const match = edges.find(e => e.id === preferredEdge.id);
+        if (match) {
+            const proj = projectPointOnSegment(pos, match.a, match.b);
+            return { pos: { x: proj.x, y: proj.y }, edge: match };
+        }
+    }
+    let best = null;
+    for (const edge of edges) {
+        const proj = projectPointOnSegment(pos, edge.a, edge.b);
+        if (proj.dist <= threshold && (!best || proj.dist < best.proj.dist)) best = { edge, proj };
+    }
+    return best ? { pos: { x: best.proj.x, y: best.proj.y }, edge: best.edge } : { pos, edge: null };
+}
+
+function getCompassPencilTip() {
+    return {
+        x: compassState.cx + Math.cos(compassState.angle) * compassState.radius,
+        y: compassState.cy + Math.sin(compassState.angle) * compassState.radius
+    };
+}
+
+function initGameToolboxEvents() {
+    const canvas = document.getElementById('game-toolbox-canvas');
+    if (!canvas) return;
+
+    const getPos = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: clientX - rect.left, y: clientY - rect.top };
+    };
+
+    const onDown = (e) => {
+        const pos = getPos(e);
+        tbSnapEdge = null;
+
+        if (compassOnBoard) {
+            const tip = getCompassPencilTip();
+            if (Math.hypot(pos.x - tip.x, pos.y - tip.y) <= 22) {
+                tbActiveAction = 'sweepCompass';
+                tbCurrentDraft = { type: 'arc', cx: compassState.cx, cy: compassState.cy, r: compassState.radius, startAngle: compassState.angle, endAngle: compassState.angle, totalSweep: 0 };
+                renderGameToolbox();
+                return;
+            } else if (Math.hypot(pos.x - compassState.cx, pos.y - compassState.cy) <= 20) {
+                tbActiveAction = 'dragCompassCenter';
+                tbDragOffset = { x: pos.x - compassState.cx, y: pos.y - compassState.cy };
+                return;
+            }
+        }
+
+        if (pencilSelected) {
+            const edgeCheck = snapToGeoEdge(pos, null, 24);
+            if (edgeCheck.edge) {
+                tbActiveAction = 'pencilLineAlongGeo';
+                tbSnapEdge = edgeCheck.edge;
+                tbCurrentDraft = { type: 'line', x1: edgeCheck.pos.x, y1: edgeCheck.pos.y, x2: edgeCheck.pos.x, y2: edgeCheck.pos.y };
+                renderGameToolbox();
+                return;
+            }
+        }
+
+        if (geoOnBoard && isPointInsideGeo(pos.x, pos.y)) {
+            tbActiveAction = 'dragGeo';
+            tbDragOffset = { x: pos.x - geoState.x, y: pos.y - geoState.y };
+            return;
+        }
+
+        if (pencilSelected) {
+            tbActiveAction = 'pencilDraw';
+            tbCurrentDraft = { type: 'pen', points: [pos] };
+            renderGameToolbox();
+        }
+    };
+
+    const onMove = (e) => {
+        if (!tbActiveAction) return;
+        if (e.cancelable) e.preventDefault();
+        const pos = getPos(e);
+
+        if (tbActiveAction === 'dragGeo') {
+            geoState.x = pos.x - tbDragOffset.x;
+            geoState.y = pos.y - tbDragOffset.y;
+        } else if (tbActiveAction === 'dragCompassCenter') {
+            compassState.cx = pos.x - tbDragOffset.x;
+            compassState.cy = pos.y - tbDragOffset.y;
+        } else if (tbActiveAction === 'sweepCompass' && tbCurrentDraft) {
+            const dx = pos.x - compassState.cx, dy = pos.y - compassState.cy;
+            const newRadius = Math.max(18, Math.min(220, Math.hypot(dx, dy)));
+            const newAngle = Math.atan2(dy, dx);
+            let diff = newAngle - compassState.angle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            compassState.radius = newRadius;
+            compassState.angle = newAngle;
+            tbCurrentDraft.r = newRadius;
+            tbCurrentDraft.totalSweep += diff;
+            tbCurrentDraft.endAngle = tbCurrentDraft.startAngle + tbCurrentDraft.totalSweep;
+        } else if (tbActiveAction === 'pencilLineAlongGeo' && tbCurrentDraft && tbSnapEdge) {
+            const snapped = snapToGeoEdge(pos, tbSnapEdge, 999);
+            tbCurrentDraft.x2 = snapped.pos.x;
+            tbCurrentDraft.y2 = snapped.pos.y;
+        } else if (tbActiveAction === 'pencilDraw' && tbCurrentDraft) {
+            const snapped = snapToGeoEdge(pos, tbSnapEdge, 16);
+            if (!tbSnapEdge && snapped.edge) tbSnapEdge = snapped.edge;
+            tbCurrentDraft.points.push(snapped.pos);
+        }
+        renderGameToolbox();
+    };
+
+    const onUp = () => {
+        if (tbCurrentDraft) {
+            if (tbCurrentDraft.type === 'pen' && tbCurrentDraft.points.length > 1) tbStrokes.push(tbCurrentDraft);
+            else if (tbCurrentDraft.type === 'line' && Math.hypot(tbCurrentDraft.x2 - tbCurrentDraft.x1, tbCurrentDraft.y2 - tbCurrentDraft.y1) > 4) tbStrokes.push(tbCurrentDraft);
+            else if (tbCurrentDraft.type === 'arc' && Math.abs(tbCurrentDraft.totalSweep) > 0.15) {
+                if (Math.abs(tbCurrentDraft.totalSweep) >= Math.PI * 1.72) {
+                    tbCurrentDraft.totalSweep = Math.PI * 2;
+                    tbCurrentDraft.endAngle = tbCurrentDraft.startAngle + Math.PI * 2;
+                }
+                tbStrokes.push(tbCurrentDraft);
+            }
+        }
+        tbActiveAction = null;
+        tbCurrentDraft = null;
+        tbSnapEdge = null;
+        renderGameToolbox();
+    };
+
+    canvas.addEventListener('mousedown', onDown);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    canvas.addEventListener('touchstart', onDown, { passive: false });
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onUp);
+}
+
+function renderGameToolbox() {
+    const canvas = document.getElementById('game-toolbox-canvas');
+    if (!canvas) return;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+    }
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.save();
+    ctx.scale(dpr, dpr);
+
+    const w = rect.width, h = rect.height, step = 28;
+    const ox = Math.round(w / 2), oy = Math.round(h / 2);
+
+    ctx.fillStyle = '#08080F';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
+    ctx.lineWidth = 1;
+    for (let gx = ox % step; gx < w; gx += step) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke(); }
+    for (let gy = oy % step; gy < h; gy += step) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke(); }
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, oy); ctx.lineTo(w, oy);
+    ctx.moveTo(ox, 0); ctx.lineTo(ox, h);
+    ctx.stroke();
+
+    const drawItem = (item) => {
+        if (!item) return;
+        ctx.lineWidth = 2.4;
+        if (item.type === 'pen' && item.points.length > 1) {
+            ctx.strokeStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.moveTo(item.points[0].x, item.points[0].y);
+            for (let i = 1; i < item.points.length; i++) ctx.lineTo(item.points[i].x, item.points[i].y);
+            ctx.stroke();
+        } else if (item.type === 'line') {
+            ctx.strokeStyle = '#38bdf8';
+            ctx.beginPath(); ctx.moveTo(item.x1, item.y1); ctx.lineTo(item.x2, item.y2); ctx.stroke();
+        } else if (item.type === 'arc') {
+            ctx.strokeStyle = '#34d399';
+            ctx.beginPath();
+            ctx.arc(item.cx, item.cy, item.r, item.startAngle, item.endAngle, item.totalSweep < 0);
+            ctx.stroke();
+        }
+    };
+
+    tbStrokes.forEach(drawItem);
+    if (tbCurrentDraft) drawItem(tbCurrentDraft);
+
+    if (geoOnBoard) {
+        ctx.save();
+        ctx.translate(geoState.x, geoState.y);
+        ctx.rotate((geoState.angleDeg * Math.PI) / 180);
+        const s = geoState.size;
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.16)';
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-s, 0); ctx.lineTo(s, 0); ctx.lineTo(0, -s); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -s); ctx.stroke();
+        ctx.restore();
+    }
+
+    if (compassOnBoard) {
+        const tip = getCompassPencilTip();
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
+        ctx.beginPath(); ctx.arc(compassState.cx, compassState.cy, compassState.radius, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath(); ctx.arc(compassState.cx, compassState.cy, 6.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#34d399';
+        ctx.beginPath(); ctx.arc(tip.x, tip.y, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+    }
+
+    ctx.restore();
+}
+
+// Rekenmachine logica
+let gameCalcExpr = '';
+function updateCalcDisplay(val) { const d = document.getElementById('game-calc-display'); if (d) d.value = val; }
+function calcAppend(ch) { if (gameCalcExpr === 'Fout') gameCalcExpr = ''; gameCalcExpr += ch; updateCalcDisplay(gameCalcExpr.replace(/\./g, ',').replace(/\*/g, '×').replace(/\//g, '÷')); }
+function calcClear() { gameCalcExpr = ''; const h = document.getElementById('calc-history'); if (h) h.textContent = ''; updateCalcDisplay('0'); }
+function calcBackspace() { if (!gameCalcExpr || gameCalcExpr === 'Fout') { calcClear(); return; } gameCalcExpr = gameCalcExpr.slice(0, -1); updateCalcDisplay(gameCalcExpr || '0'); }
+function calcSqrt() {
+    try {
+        const cur = gameCalcExpr ? Function(`return (${gameCalcExpr})`)() : 0;
+        if (typeof cur === 'number' && cur >= 0) { gameCalcExpr = String(Number(Math.sqrt(cur).toFixed(6))); updateCalcDisplay(gameCalcExpr.replace('.', ',')); }
+        else { gameCalcExpr = 'Fout'; updateCalcDisplay('Fout'); }
+    } catch (_) { gameCalcExpr = 'Fout'; updateCalcDisplay('Fout'); }
+}
+function calcSquare() {
+    try {
+        const cur = gameCalcExpr ? Function(`return (${gameCalcExpr})`)() : 0;
+        if (typeof cur === 'number' && isFinite(cur)) { gameCalcExpr = String(Number((cur * cur).toFixed(6))); updateCalcDisplay(gameCalcExpr.replace('.', ',')); }
+    } catch (_) { gameCalcExpr = 'Fout'; updateCalcDisplay('Fout'); }
+}
+function calcEvaluate() {
+    if (!gameCalcExpr) return;
+    try {
+        if (!/^[0-9+\-*/().\s]+$/.test(gameCalcExpr)) throw new Error('Invalid');
+        const res = Function(`return (${gameCalcExpr})`)();
+        if (typeof res === 'number' && isFinite(res)) { gameCalcExpr = String(Number(res.toFixed(6))); updateCalcDisplay(gameCalcExpr.replace('.', ',')); }
+        else { gameCalcExpr = 'Fout'; updateCalcDisplay('Fout'); }
+    } catch (_) { gameCalcExpr = 'Fout'; updateCalcDisplay('Fout'); }
+}
+
+// =====================================================================
+// 6. FIOWIS METRO RUNNER (SUBWAY SURFERS SPEL + OUTFIT SHOP)
+// =====================================================================
+let subwayRunning = false, subwayAnimId = null, subwayLastTime = 0;
+let subwayPlayerLane = 1, subwayVisualLane = 1, subwayPlayerY = 0, subwayPlayerVy = 0;
+let subwayDuckTimer = 0, subwayDistance = 0, subwayCoins = 0, subwaySpeed = 620;
+let subwayObstacles = [], subwayCoinItems = [], subwaySpawnTimer = 0, subwayRunCycle = 0;
+
+const MAX_SUBWAY_RESTARTS = 2;
+let subwayRestartsRemaining = MAX_SUBWAY_RESTARTS;
+let totalCoinWallet = 0;
+let equippedSkinId = 'starter';
+const unlockedSkins = new Set(['starter']);
+
+const CHARACTER_SKINS = [
+    { id: 'starter', name: 'Fiowis Starter', cost: 0, desc: 'Paarse hoodie & rode pet', jacket: '#7c5dfa', trim: '#a594ff', hat: '#ef4444', shoes: '#ffffff', badge: 'Standaard', previewGradient: 'from-indigo-500 to-purple-600' },
+    { id: 'blauw_ster', name: 'Turbo Blauw', cost: 15, desc: 'Sportjack + gouden ster', jacket: '#0284c7', trim: '#38bdf8', hat: '#facc15', shoes: '#38bdf8', badge: '★ Ster-look', previewGradient: 'from-sky-500 to-blue-700' },
+    { id: 'goud_kampioen', name: 'Gouden Kampioen', cost: 35, desc: 'Gouden outfit + kroon', jacket: '#f59e0b', trim: '#fef08a', hat: '#fbbf24', shoes: '#fde047', crown: true, badge: '👑 Kroon + Goud', previewGradient: 'from-amber-400 to-orange-600' },
+    { id: 'neon_legende', name: 'Neon Legende', cost: 65, desc: 'Aura, cape & kroon', jacket: '#d946ef', trim: '#22d3ee', hat: '#22d3ee', shoes: '#f472b6', crown: true, aura: true, cape: true, badge: '✨ Aura + Cape', previewGradient: 'from-fuchsia-500 via-purple-600 to-cyan-500' }
+];
+
+function updateWalletAndShopUI() {
+    ['subway-total-wallet', 'shop-wallet-display', 'subway-overlay-wallet'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = totalCoinWallet;
+    });
+    const restartsEl = document.getElementById('subway-restarts-left');
+    if (restartsEl) restartsEl.textContent = `${subwayRestartsRemaining} / ${MAX_SUBWAY_RESTARTS}`;
+
+    const grid = document.getElementById('character-shop-grid');
+    if (!grid) return;
+
+    grid.innerHTML = CHARACTER_SKINS.map(skin => {
+        const isUnlocked = unlockedSkins.has(skin.id);
+        const isEquipped = equippedSkinId === skin.id;
+        const canAfford = totalCoinWallet >= skin.cost;
+        let btnHtml = '';
+        if (isEquipped) btnHtml = `<span class="w-full py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[11px] font-bold text-center block">Aangetrokken ✓</span>`;
+        else if (isUnlocked) btnHtml = `<button type="button" onclick="selectCharacterSkin('${skin.id}')" class="w-full py-1.5 rounded-xl bg-white/15 hover:bg-fiowis-primary text-white text-[11px] font-bold transition-colors">Aantrekken</button>`;
+        else if (canAfford) btnHtml = `<button type="button" onclick="buyCharacterSkin('${skin.id}')" class="w-full py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-black text-[11px] font-extrabold hover:brightness-110 transition-all">Koop (${skin.cost} 🪙)</button>`;
+        else btnHtml = `<button type="button" disabled class="w-full py-1.5 rounded-xl bg-white/5 text-gray-500 border border-white/10 text-[11px] font-bold cursor-not-allowed">${skin.cost} 🪙</button>`;
+
+        return `
+            <div class="rounded-2xl p-3 bg-white/[0.04] border ${isEquipped ? 'border-emerald-400/60 bg-emerald-500/5' : 'border-white/10'} flex flex-col justify-between gap-2">
+                <div class="space-y-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="w-6 h-6 rounded-lg bg-gradient-to-br ${skin.previewGradient} inline-flex items-center justify-center text-[11px] text-white"><i class="fa-solid fa-person-running"></i></span>
+                        <span class="text-[10px] font-semibold text-amber-300/90">${skin.badge}</span>
+                    </div>
+                    <div class="font-display text-xs font-bold text-white pt-0.5">${skin.name}</div>
+                    <p class="text-[10px] text-gray-400 leading-snug">${skin.desc}</p>
+                </div>
+                ${btnHtml}
+            </div>`;
+    }).join('');
+}
+
+function buyCharacterSkin(skinId) {
+    const skin = CHARACTER_SKINS.find(s => s.id === skinId);
+    if (!skin || unlockedSkins.has(skin.id) || totalCoinWallet < skin.cost) return;
+    totalCoinWallet -= skin.cost;
+    unlockedSkins.add(skin.id);
+    equippedSkinId = skin.id;
+    updateWalletAndShopUI();
+    if (!subwayRunning) renderSubwayScene();
+}
+
+function selectCharacterSkin(skinId) {
+    if (!unlockedSkins.has(skinId)) return;
+    equippedSkinId = skinId;
+    updateWalletAndShopUI();
+    if (!subwayRunning) renderSubwayScene();
+}
+
+function openSubwayGame() {
+    if (totalGamePoints < TARGET_POINTS_FOR_SUBWAY) return;
+    stopQuestionTimer();
+    stopSubwayRunner();
+    subwayRestartsRemaining = MAX_SUBWAY_RESTARTS;
+    updateWalletAndShopUI();
+    document.getElementById('math-challenge-wrapper').classList.add('hidden');
+    document.getElementById('subway-game-wrapper').classList.remove('hidden');
+
+    subwayPlayerLane = 1; subwayVisualLane = 1; subwayPlayerY = 0; subwayDuckTimer = 0;
+    subwayDistance = 0; subwayCoins = 0; subwayObstacles = []; subwayCoinItems = [];
+    document.getElementById('subway-coins').textContent = '0';
+    document.getElementById('subway-distance').textContent = '0';
+    document.getElementById('subway-gameover-overlay').classList.add('hidden');
+    document.getElementById('subway-start-overlay').classList.remove('hidden');
+    setTimeout(renderSubwayScene, 40);
+}
+
+function beginSubwayRun() {
+    document.getElementById('subway-start-overlay').classList.add('hidden');
+    startSubwayRunner();
+}
+
+function retrySubwayRunner() {
+    if (subwayRestartsRemaining <= 0) { returnToMathAfterSubway(); return; }
+    subwayRestartsRemaining--;
+    updateWalletAndShopUI();
+    startSubwayRunner();
+}
+
+function returnToMathAfterSubway() {
+    stopSubwayRunner();
+    totalGamePoints = 0;
+    updatePointsUI();
+    document.getElementById('subway-game-wrapper').classList.add('hidden');
+    document.getElementById('math-challenge-wrapper').classList.remove('hidden');
+    document.getElementById('game-start-screen').classList.add('hidden');
+    document.getElementById('game-play-screen').classList.remove('hidden');
+
+    const feedbackEl = document.getElementById('game-last-earned');
+    if (feedbackEl) {
+        feedbackEl.className = "min-h-[1.5rem] text-xs sm:text-sm font-semibold text-indigo-300 mt-2";
+        feedbackEl.textContent = `Je hebt nu ${totalCoinWallet} munten! Scoor weer 10 punten voor de volgende run.`;
+    }
+    generateNextMathQuestion();
+}
+
+function startSubwayRunner() {
+    stopSubwayRunner();
+    document.getElementById('subway-start-overlay').classList.add('hidden');
+    document.getElementById('subway-gameover-overlay').classList.add('hidden');
+
+    subwayPlayerLane = 1; subwayVisualLane = 1; subwayPlayerY = 0; subwayPlayerVy = 0;
+    subwayDuckTimer = 0; subwayDistance = 0; subwayCoins = 0; subwaySpeed = 620;
+    subwayObstacles = []; subwayCoinItems = []; subwaySpawnTimer = 0;
+    subwayLastTime = performance.now();
+
+    spawnSubwayWave(950);
+    spawnSubwayWave(1550);
+    updateWalletAndShopUI();
+    subwayRunning = true;
+    subwayAnimId = requestAnimationFrame(subwayLoop);
+}
+
+function stopSubwayRunner() {
+    subwayRunning = false;
+    if (subwayAnimId) { cancelAnimationFrame(subwayAnimId); subwayAnimId = null; }
+}
+
+const MATH_COIN_SYMBOLS = ['x²', '√', 'π', '÷', '×', '+', '−', '=', '∞', '∑', '3²', '√9', '½', '¾', '%', '7', '12', '25', '100'];
+const MATH_COIN_COLORS = [
+    { fill: '#fbbf24', stroke: '#fef08a', text: '#78350f' },
+    { fill: '#38bdf8', stroke: '#bae6fd', text: '#0c4a6e' },
+    { fill: '#f472b6', stroke: '#fbcfe8', text: '#831843' },
+    { fill: '#34d399', stroke: '#a7f3d0', text: '#064e3b' }
+];
+const TRAIN_PALETTES = [
+    { roof: '#2dd4bf', body: '#0d9488', stripe: '#facc15', window: '#e0f2fe' },
+    { roof: '#fb7185', body: '#e11d48', stripe: '#38bdf8', window: '#ffe4e6' },
+    { roof: '#60a5fa', body: '#2563eb', stripe: '#f472b6', window: '#dbeafe' }
+];
+
+function spawnSubwayWave(zStart = 1750) {
+    const lanes = [0, 1, 2].sort(() => Math.random() - 0.5);
+    const count = Math.random() > 0.45 ? 2 : 1;
+
+    for (let i = 0; i < count; i++) {
+        const lane = lanes[i];
+        const r = Math.random();
+        if (r < 0.45) {
+            const palette = TRAIN_PALETTES[Math.floor(Math.random() * TRAIN_PALETTES.length)];
+            subwayObstacles.push({ lane, z: zStart, length: 340, type: 'train', palette });
+        } else if (r < 0.78) {
+            subwayObstacles.push({ lane, z: zStart, length: 45, type: 'barrier' });
+        } else {
+            subwayObstacles.push({ lane, z: zStart, length: 45, type: 'high_barrier' });
         }
     }
 
-    if (feedbackEl) feedbackEl.classList.remove('hidden');
-    updateGameHeader();
-
-    const nextContainer = document.getElementById('nextQuestionContainer');
-    if (nextContainer) nextContainer.classList.remove('hidden');
-}
-
-function nextQuestion() {
-    currentGameIndex++;
-    if (currentGameIndex >= gameQuestions.length) {
-        showModal('Gefeliciteerd! 🎉', `Je hebt alle vragen beantwoord! Eindscore: ${gameScore} punten.`);
-        startNewGame();
-    } else {
-        loadQuestion();
+    const coinLane = lanes[count] !== undefined ? lanes[count] : lanes[0];
+    for (let c = 0; c < 4; c++) {
+        const symbol = MATH_COIN_SYMBOLS[Math.floor(Math.random() * MATH_COIN_SYMBOLS.length)];
+        const color = MATH_COIN_COLORS[Math.floor(Math.random() * MATH_COIN_COLORS.length)];
+        subwayCoinItems.push({ lane: coinLane, z: zStart + c * 95, symbol, color });
     }
 }
 
-/* ==========================================
-   POMODORO TIMER
-   ========================================== */
-let pomoTime = 25 * 60;
-let pomoInterval = null;
-let pomoRunning = false;
+function subwayMoveLeft() { if (subwayRunning) subwayPlayerLane = Math.max(0, subwayPlayerLane - 1); }
+function subwayMoveRight() { if (subwayRunning) subwayPlayerLane = Math.min(2, subwayPlayerLane + 1); }
+function subwayJump() { if (subwayRunning && subwayPlayerY === 0) { subwayPlayerVy = 18.5; subwayDuckTimer = 0; } }
+function subwayDuck() { if (subwayRunning) { subwayDuckTimer = 36; if (subwayPlayerY > 0) subwayPlayerVy = -14; } }
+
+document.addEventListener('keydown', (e) => {
+    if (!subwayRunning) return;
+    if (['ArrowLeft', 'a', 'A'].includes(e.key)) { e.preventDefault(); subwayMoveLeft(); }
+    else if (['ArrowRight', 'd', 'D'].includes(e.key)) { e.preventDefault(); subwayMoveRight(); }
+    else if (['ArrowUp', 'w', 'W', ' '].includes(e.key)) { e.preventDefault(); subwayJump(); }
+    else if (['ArrowDown', 's', 'S'].includes(e.key)) { e.preventDefault(); subwayDuck(); }
+});
+
+function subwayLoop(timestamp) {
+    if (!subwayRunning) return;
+    const dt = Math.min(Math.max((timestamp - subwayLastTime) / 1000, 0.001), 0.05);
+    subwayLastTime = timestamp;
+    updateSubwayState(dt);
+    renderSubwayScene();
+    if (subwayRunning) subwayAnimId = requestAnimationFrame(subwayLoop);
+}
+
+function updateSubwayState(dt) {
+    subwaySpeed = Math.min(1150, subwaySpeed + 12 * dt);
+    subwayDistance += (subwaySpeed * dt) / 25;
+    subwayRunCycle += dt * 15;
+    subwayVisualLane += (subwayPlayerLane - subwayVisualLane) * Math.min(1, dt * 16);
+
+    if (subwayPlayerY > 0 || subwayPlayerVy !== 0) {
+        subwayPlayerY += subwayPlayerVy * (dt * 60);
+        subwayPlayerVy -= 1.05 * (dt * 60);
+        if (subwayPlayerY <= 0) { subwayPlayerY = 0; subwayPlayerVy = 0; }
+    }
+    if (subwayDuckTimer > 0) subwayDuckTimer = Math.max(0, subwayDuckTimer - dt * 60);
+
+    const playerZ = 140;
+    for (let i = subwayObstacles.length - 1; i >= 0; i--) {
+        const obs = subwayObstacles[i];
+        obs.z -= subwaySpeed * dt;
+        const inSameLane = Math.abs(subwayVisualLane - obs.lane) < 0.38;
+        const zOverlap = obs.z < playerZ + 30 && (obs.z + obs.length) > playerZ - 20;
+
+        if (inSameLane && zOverlap) {
+            let hit = false;
+            if (obs.type === 'train' && subwayPlayerY < 75) hit = true;
+            else if (obs.type === 'barrier' && subwayPlayerY < 32) hit = true;
+            else if (obs.type === 'high_barrier' && subwayDuckTimer <= 0 && subwayPlayerY < 65) hit = true;
+            if (hit) { triggerSubwayGameOver(); return; }
+        }
+        if (obs.z + obs.length < -120) subwayObstacles.splice(i, 1);
+    }
+
+    for (let i = subwayCoinItems.length - 1; i >= 0; i--) {
+        const coin = subwayCoinItems[i];
+        coin.z -= subwaySpeed * dt;
+        if (Math.abs(subwayVisualLane - coin.lane) < 0.48 && Math.abs(coin.z - playerZ) < 48) {
+            subwayCoins++;
+            totalCoinWallet++;
+            addXP(2);
+            updateWalletAndShopUI();
+            subwayCoinItems.splice(i, 1);
+            continue;
+        }
+        if (coin.z < -80) subwayCoinItems.splice(i, 1);
+    }
+
+    subwaySpawnTimer += subwaySpeed * dt;
+    if (subwaySpawnTimer >= 580 && subwayObstacles.length < 18) {
+        subwaySpawnTimer = 0;
+        spawnSubwayWave(1800);
+    }
+
+    document.getElementById('subway-coins').textContent = subwayCoins;
+    document.getElementById('subway-distance').textContent = Math.floor(subwayDistance);
+}
+
+function triggerSubwayGameOver() {
+    stopSubwayRunner();
+    if (subwayCoins > subwayBestCoins) subwayBestCoins = subwayCoins;
+    updateWalletAndShopUI();
+    document.getElementById('subway-final-coins').textContent = `${subwayCoins} munten`;
+    document.getElementById('subway-final-dist').textContent = `${Math.floor(subwayDistance)}m`;
+
+    const retryBtn = document.getElementById('subway-retry-btn');
+    const statusMsg = document.getElementById('subway-restart-status-msg');
+    const retryCountEl = document.getElementById('subway-retry-count');
+
+    if (subwayRestartsRemaining > 0) {
+        retryBtn.classList.remove('hidden');
+        retryCountEl.textContent = subwayRestartsRemaining;
+        statusMsg.textContent = `Je mag nog ${subwayRestartsRemaining} keer opnieuw starten voordat je weer opdrachten maakt.`;
+    } else {
+        retryBtn.classList.add('hidden');
+        statusMsg.textContent = "Je herstart-pogingen zijn op! Ga door met opdrachten om opnieuw 10 punten te behalen.";
+    }
+    document.getElementById('subway-gameover-overlay').classList.remove('hidden');
+}
+
+function renderSubwayScene() {
+    const canvas = document.getElementById('subway-canvas');
+    if (!canvas) return;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+    }
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.save();
+    ctx.scale(dpr, dpr);
+
+    const w = rect.width, h = rect.height, horizonY = h * 0.36, vanishX = w * 0.5, focal = 280;
+
+    function project(laneOffset, z, yHeight = 0) {
+        const safeZ = Math.max(20, z);
+        const scale = focal / (safeZ + focal);
+        const x = vanishX + (laneOffset * (w * 0.25)) * scale;
+        const groundY = horizonY + (h - horizonY) * scale;
+        return { x, y: groundY - yHeight * scale, scale };
+    }
+
+    // Lucht
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+    skyGrad.addColorStop(0, '#1e1b4b');
+    skyGrad.addColorStop(0.5, '#7e22ce');
+    skyGrad.addColorStop(1, '#fb923c');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, w, horizonY + 4);
+
+    // Baanvloer
+    const trackGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+    trackGrad.addColorStop(0, '#1e1b4b');
+    trackGrad.addColorStop(1, '#090910');
+    ctx.fillStyle = trackGrad;
+    ctx.fillRect(0, horizonY, w, h - horizonY);
+
+    // 3 Sporen
+    [-1, 0, 1].forEach(laneOffset => {
+        const farLeft = project(laneOffset - 0.38, 1800, 0);
+        const farRight = project(laneOffset + 0.38, 1800, 0);
+        const nearLeft = project(laneOffset - 0.38, 20, 0);
+        const nearRight = project(laneOffset + 0.38, 20, 0);
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+        ctx.beginPath();
+        ctx.moveTo(farLeft.x, farLeft.y);
+        ctx.lineTo(farRight.x, farRight.y);
+        ctx.lineTo(nearRight.x, nearRight.y);
+        ctx.lineTo(nearLeft.x, nearLeft.y);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(167, 139, 250, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(farLeft.x, farLeft.y); ctx.lineTo(nearLeft.x, nearLeft.y);
+        ctx.moveTo(farRight.x, farRight.y); ctx.lineTo(nearRight.x, nearRight.y);
+        ctx.stroke();
+    });
+
+    // Obstakels tekenen (van ver naar dichtbij)
+    const sortedObs = [...subwayObstacles].sort((a, b) => b.z - a.z);
+    sortedObs.forEach(obs => {
+        const laneOffset = obs.lane - 1;
+        const pFront = project(laneOffset, obs.z, 0);
+        const pTop = project(laneOffset, obs.z, obs.type === 'train' ? 95 : obs.type === 'high_barrier' ? 90 : 42);
+        const boxW = (w * 0.21) * pFront.scale;
+        const boxH = pFront.y - pTop.y;
+
+        if (obs.type === 'train') {
+            ctx.fillStyle = obs.palette.body;
+            ctx.fillRect(pFront.x - boxW / 2, pTop.y, boxW, boxH);
+            ctx.fillStyle = obs.palette.roof;
+            ctx.fillRect(pFront.x - boxW / 2, pTop.y, boxW, boxH * 0.16);
+            ctx.fillStyle = obs.palette.window;
+            ctx.fillRect(pFront.x - boxW * 0.36, pTop.y + boxH * 0.24, boxW * 0.72, boxH * 0.32);
+            ctx.fillStyle = obs.palette.stripe;
+            ctx.fillRect(pFront.x - boxW / 2, pTop.y + boxH * 0.68, boxW, boxH * 0.12);
+        } else if (obs.type === 'barrier') {
+            ctx.fillStyle = '#f43f5e';
+            ctx.fillRect(pFront.x - boxW / 2, pTop.y, boxW, boxH);
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(pFront.x - boxW / 2, pTop.y + boxH * 0.25, boxW, boxH * 0.25);
+        } else {
+            // Hoge balk waar je onderdoor moet bukken
+            const barBottom = project(laneOffset, obs.z, 46);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(pFront.x - boxW / 2, pTop.y, boxW, barBottom.y - pTop.y);
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(pFront.x - boxW / 2, pTop.y, boxW * 0.1, pFront.y - pTop.y);
+            ctx.fillRect(pFront.x + boxW * 0.4, pTop.y, boxW * 0.1, pFront.y - pTop.y);
+        }
+    });
+
+    // Munten tekenen
+    subwayCoinItems.forEach(coin => {
+        const p = project(coin.lane - 1, coin.z, 34);
+        const r = Math.max(8, 22 * p.scale);
+        ctx.fillStyle = coin.color.fill;
+        ctx.strokeStyle = coin.color.stroke;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = coin.color.text;
+        ctx.font = `bold ${Math.max(8, Math.round(r * 0.85))}px Inter, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(coin.symbol, p.x, p.y);
+    });
+
+    // Speler (Poppetje met geselecteerde outfit)
+    const activeSkin = CHARACTER_SKINS.find(s => s.id === equippedSkinId) || CHARACTER_SKINS[0];
+    const playerBase = project(subwayVisualLane - 1, 140, subwayPlayerY);
+    const pScale = playerBase.scale;
+    const isDucking = subwayDuckTimer > 0;
+    const bodyH = (isDucking ? 36 : 68) * pScale;
+    const bodyW = 34 * pScale;
+
+    if (activeSkin.aura) {
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.25)';
+        ctx.beginPath();
+        ctx.arc(playerBase.x, playerBase.y - bodyH / 2, bodyW * 1.15, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // Lichaam
+    ctx.fillStyle = activeSkin.jacket;
+    ctx.fillRect(playerBase.x - bodyW / 2, playerBase.y - bodyH, bodyW, bodyH * 0.65);
+
+    // Hoofd + Pet/Kroon
+    const headR = 13 * pScale;
+    const headY = playerBase.y - bodyH - headR * 0.6;
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath();
+    ctx.arc(playerBase.x, headY, headR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = activeSkin.hat;
+    ctx.fillRect(playerBase.x - headR, headY - headR * 1.1, headR * 2, headR * 0.55);
+
+    if (activeSkin.crown) {
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.moveTo(playerBase.x - headR * 0.8, headY - headR * 1.1);
+        ctx.lineTo(playerBase.x - headR * 0.4, headY - headR * 1.7);
+        ctx.lineTo(playerBase.x, headY - headR * 1.25);
+        ctx.lineTo(playerBase.x + headR * 0.4, headY - headR * 1.7);
+        ctx.lineTo(playerBase.x + headR * 0.8, headY - headR * 1.1);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    ctx.restore();
+}
+
+// =====================================================================
+// 7. POMODORO FOCUS TIMER
+// =====================================================================
+let pomoSecondsLeft = 25 * 60;
+let pomoTimerInterval = null;
+let pomoIsRunning = false;
+
+function formatTime(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 function togglePomodoro() {
     const btn = document.getElementById('pomoStartBtn');
-    if (pomoRunning) {
-        clearInterval(pomoInterval);
-        pomoRunning = false;
-        if (btn) btn.innerText = "Hervat Timer";
+    if (pomoIsRunning) {
+        clearInterval(pomoTimerInterval);
+        pomoIsRunning = false;
+        btn.textContent = 'Hervat Timer';
     } else {
-        pomoRunning = true;
-        if (btn) btn.innerText = "Pauzeer";
-        pomoInterval = setInterval(() => {
-            if (pomoTime > 0) {
-                pomoTime--;
-                updatePomodoroDisplay();
+        pomoIsRunning = true;
+        btn.textContent = 'Pauzeer Timer';
+        pomoTimerInterval = setInterval(() => {
+            if (pomoSecondsLeft > 0) {
+                pomoSecondsLeft--;
+                document.getElementById('pomodoroDisplay').textContent = formatTime(pomoSecondsLeft);
             } else {
-                clearInterval(pomoInterval);
-                pomoRunning = false;
-                showModal('Pomodoro Voltooid! 🔔', 'Goed gedaan! Neem 5 minuten pauze.');
-                resetPomodoro();
+                clearInterval(pomoTimerInterval);
+                pomoIsRunning = false;
+                btn.textContent = 'Start Timer';
+                studyStreak++;
+                addXP(50);
+                updateStreakUI();
+                showModal('Focus-sessie voltooid! 🎉', `Geweldig gedaan! Je studie-streak staat nu op ${studyStreak} dagen (+50 XP).`, 'fa-solid fa-fire');
             }
         }, 1000);
     }
 }
 
 function resetPomodoro() {
-    clearInterval(pomoInterval);
-    pomoRunning = false;
-    pomoTime = 25 * 60;
-    updatePomodoroDisplay();
-    const btn = document.getElementById('pomoStartBtn');
-    if (btn) btn.innerText = "Start Timer";
+    clearInterval(pomoTimerInterval);
+    pomoIsRunning = false;
+    pomoSecondsLeft = 25 * 60;
+    document.getElementById('pomodoroDisplay').textContent = formatTime(pomoSecondsLeft);
+    document.getElementById('pomoStartBtn').textContent = 'Start Timer';
 }
 
-function updatePomodoroDisplay() {
-    const min = Math.floor(pomoTime / 60).toString().padStart(2, '0');
-    const sec = (pomoTime % 60).toString().padStart(2, '0');
-    const display = document.getElementById('pomodoroDisplay');
-    if (display) display.innerText = `${min}:${sec}`;
+// =====================================================================
+// 8. AI WISKUNDE TUTOR CHAT
+// =====================================================================
+function openTutorModal() {
+    document.getElementById('tutor-modal').classList.remove('hidden');
+    setTimeout(() => document.getElementById('tutor-input')?.focus(), 80);
 }
 
-/* ==========================================
-   Window Resize & Init
-   ========================================== */
+function closeTutorModal() {
+    document.getElementById('tutor-modal').classList.add('hidden');
+}
+
+function clearTutorChat() {
+    const box = document.getElementById('tutor-messages');
+    if (!box) return;
+    box.innerHTML = `
+        <div class="flex items-start gap-3 max-w-2xl">
+            <div class="w-8 h-8 rounded-xl bg-fiowis-primary/20 border border-fiowis-primary/40 flex items-center justify-center text-indigo-300 text-xs shrink-0 mt-1">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+            </div>
+            <div class="bg-white/5 border border-white/10 rounded-2xl rounded-tl-none p-4 text-sm text-gray-200 leading-relaxed">
+                Gesprek gewist! Stel gerust een nieuwe wiskundevraag.
+            </div>
+        </div>`;
+}
+
+function handleQuickAsk(e) {
+    e.preventDefault();
+    const input = document.getElementById('dashboard-quick-input');
+    const q = (input?.value || '').trim();
+    if (!q) { openTutorModal(); return; }
+    input.value = '';
+    openTutorModal();
+    sendSuggestedQuestion(q);
+}
+
+function sendSuggestedQuestion(text) {
+    appendChatBubble('user', text);
+    setTimeout(() => {
+        const reply = generateSmartMathTutorReply(text);
+        appendChatBubble('ai', reply);
+    }, 320);
+}
+
+function handleTutorSubmit(e) {
+    e.preventDefault();
+    const input = document.getElementById('tutor-input');
+    const text = (input?.value || '').trim();
+    if (!text) return;
+    input.value = '';
+    sendSuggestedQuestion(text);
+}
+
+function appendChatBubble(sender, htmlText) {
+    const box = document.getElementById('tutor-messages');
+    if (!box) return;
+
+    const wrap = document.createElement('div');
+    if (sender === 'user') {
+        wrap.className = "flex justify-end";
+        wrap.innerHTML = `<div class="bg-fiowis-primary text-white rounded-2xl rounded-tr-none px-4 py-3 text-sm max-w-xl shadow-lg">${htmlText}</div>`;
+    } else {
+        wrap.className = "flex items-start gap-3 max-w-2xl";
+        wrap.innerHTML = `
+            <div class="w-8 h-8 rounded-xl bg-fiowis-primary/20 border border-fiowis-primary/40 flex items-center justify-center text-indigo-300 text-xs shrink-0 mt-1">
+                <i class="fa-solid fa-robot"></i>
+            </div>
+            <div class="bg-white/5 border border-white/10 rounded-2xl rounded-tl-none p-4 text-sm text-gray-200 leading-relaxed space-y-2">${htmlText}</div>`;
+    }
+    box.appendChild(wrap);
+    box.scrollTop = box.scrollHeight;
+}
+
+function generateSmartMathTutorReply(question) {
+    const q = question.toLowerCase();
+
+    // 1. Lineaire vergelijking ax + b = c herkennen
+    const linMatch = q.replace(/\s+/g, '').match(/([+-]?\d*)x([+-]\d+)=([+-]?\d+)/);
+    if (linMatch) {
+        const aStr = linMatch[1];
+        const a = (aStr === '' || aStr === '+') ? 1 : (aStr === '-' ? -1 : parseFloat(aStr));
+        const b = parseFloat(linMatch[2]);
+        const c = parseFloat(linMatch[3]);
+        const rhs = c - b;
+        const x = rhs / a;
+        return `
+            <p>Laten we <strong>${a}x ${b >= 0 ? '+ ' + b : '− ' + Math.abs(b)} = ${c}</strong> stap voor stap oplossen met de balansmethode:</p>
+            <p><strong>Stap 1:</strong> ${b >= 0 ? `Haal ${b} van beide kanten af` : `Tel ${Math.abs(b)} bij beide kanten op`}:<br>
+            <code>${a}x = ${c} ${b >= 0 ? '− ' + b : '+ ' + Math.abs(b)} = ${rhs}</code></p>
+            <p><strong>Stap 2:</strong> Deel beide kanten door ${a}:<br>
+            <code>x = ${rhs} / ${a} = <strong>${Number(x.toFixed(4))}</strong></code></p>`;
+    }
+
+    // 2. Procenten herkennen (bijv. 15% van 80)
+    const pctMatch = q.match(/(\d+(?:[.,]\d+)?)\s*%\s*van\s*(\d+(?:[.,]\d+)?)/);
+    if (pctMatch) {
+        const pct = parseFloat(pctMatch[1].replace(',', '.'));
+        const total = parseFloat(pctMatch[2].replace(',', '.'));
+        const factor = pct / 100;
+        const ans = factor * total;
+        return `
+            <p>Zo bereken je <strong>${pct}% van ${total}</strong>:</p>
+            <p><strong>Stap 1:</strong> Zet het percentage om in een decimaal getal door te delen door 100:<br>
+            <code>${pct} ÷ 100 = ${factor}</code></p>
+            <p><strong>Stap 2:</strong> Vermenigvuldig met ${total}:<br>
+            <code>${factor} × ${total} = <strong>${Number(ans.toFixed(4))}</strong></code></p>`;
+    }
+
+    // 3. Pythagoras
+    if (q.includes('pythagoras')) {
+        return `
+            <p>De <strong>Stelling van Pythagoras</strong> gebruik je in een <em>rechthoekige driehoek</em>:</p>
+            <p><code>a² + b² = c²</code> (waarbij <strong>c</strong> altijd de langste/schuine zijde tegenover de rechte hoek is).</p>
+            <p><strong>Voorbeeld:</strong> Als rechthoekszijde <code>a = 3</code> en <code>b = 4</code>:<br>
+            1. <code>3² + 4² = 9 + 16 = 25</code><br>
+            2. <code>c = √25 = 5</code></p>`;
+    }
+
+    return `
+        <p>Goede vraag! Hier zijn de 3 gouden stappen om deze opgave aan te pakken:</p>
+        <p><strong>1. Schrijf op wat gegeven is:</strong> Noteer alle getallen, eenheden of formules uit de som.</p>
+        <p><strong>2. Kies de juiste methode:</strong> Gebruik bij vergelijkingen de <em>balansmethode</em>, bij rechthoekige driehoeken <em>Pythagoras (a² + b² = c²)</em> en bij procenten een <em>verhoudingstabel of groeifactor</em>.</p>
+        <p>Tip: Typ een specifieke som (zoals <code>3x - 7 = 14</code> of <code>20% van 150</code>) en ik reken hem direct stap voor stap voor je uit!</p>`;
+}
+
+// =====================================================================
+// 9. GEHEIM KUIKENTJE (EASTER EGG & PIEP-TELLER)
+// =====================================================================
+const CHICK_BONUS_QUESTIONS = [
+    {
+        id: 'h1_1',
+        paragraph: '§ 1.1 Symmetrie & Vlakke figuren',
+        illustration: `<svg class="w-40 h-28" viewBox="0 0 180 120" fill="none"><rect x="45" y="25" width="90" height="70" rx="4" fill="#1e293b" stroke="#8172f8" stroke-width="2.5"/><line x1="90" y1="12" x2="90" y2="108" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 4"/><line x1="30" y1="60" x2="150" y2="60" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 4"/></svg>`,
+        question: 'Hoeveel symmetrieassen heeft een gewone rechthoek (die geen vierkant is)?',
+        type: 'mc',
+        options: ['1 symmetrieas', '2 symmetrieassen', '4 symmetrieassen', 'Oneindig veel'],
+        correctIndex: 1,
+        explanation: 'Een rechthoek heeft precies 2 symmetrieassen: één verticaal door het midden en één horizontaal door het midden.'
+    },
+    {
+        id: 'h1_2',
+        paragraph: '§ 1.2 Hoeken in driehoeken',
+        illustration: `<svg class="w-44 h-28" viewBox="0 0 190 120" fill="none"><polygon points="30,98 160,98 108,24" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5"/><text x="48" y="92" fill="#e2e8f0" font-size="11" font-weight="bold">52°</text><text x="132" y="92" fill="#e2e8f0" font-size="11" font-weight="bold">68°</text><text x="103" y="46" fill="#fbbf24" font-size="12" font-weight="bold">?</text></svg>`,
+        question: 'In driehoek ABC is ∠A = 52° en ∠B = 68°. Hoeveel graden is ∠C?',
+        type: 'input',
+        placeholder: 'Antwoord in graden...',
+        unit: '°',
+        acceptedAnswers: ['60', '60°'],
+        explanation: 'De hoekensom van een driehoek is 180°. Dus ∠C = 180° − 52° − 68° = 60°.'
+    },
+    {
+        id: 'h1_3',
+        paragraph: '§ 1.6 Hoeken in vierhoeken',
+        illustration: `<svg class="w-44 h-28" viewBox="0 0 190 120" fill="none"><polygon points="40,95 145,95 162,32 58,28" fill="#1e293b" stroke="#34d399" stroke-width="2.5"/><text x="50" y="88" fill="#e2e8f0" font-size="11" font-weight="bold">110°</text><text x="122" y="88" fill="#e2e8f0" font-size="11" font-weight="bold">75°</text><text x="132" y="47" fill="#e2e8f0" font-size="11" font-weight="bold">95°</text><text x="64" y="45" fill="#fbbf24" font-size="12" font-weight="bold">?</text></svg>`,
+        question: 'In vierhoek PQRS zijn drie hoeken 110°, 75° en 95°. Hoeveel graden is de vierde hoek?',
+        type: 'input',
+        placeholder: 'Aantal graden...',
+        unit: '°',
+        acceptedAnswers: ['80', '80°'],
+        explanation: 'De hoekensom van een vierhoek is 360°. Dus 360° − 110° − 75° − 95° = 80°.'
+    }
+];
+
+let chickState = {
+    piepCount: 0,
+    championUnlocked: false,
+    currentQuestion: null,
+    selectedMcIndex: null,
+    attemptsOnCurrent: 0,
+    completedOnCurrent: false
+};
+
+function updatePiepCounterUI(animate = false) {
+    const countText = document.getElementById('piepCountText');
+    const piepBadge = document.getElementById('piepHeaderBadge');
+    const secretBadge = document.getElementById('secretTitleHeaderBadge');
+
+    if (countText) countText.textContent = String(chickState.piepCount);
+    if (animate && piepBadge) {
+        piepBadge.classList.remove('piep-badge-pop');
+        void piepBadge.offsetWidth;
+        piepBadge.classList.add('piep-badge-pop');
+    }
+    if (chickState.championUnlocked && secretBadge) {
+        secretBadge.classList.remove('hidden');
+        secretBadge.classList.add('flex');
+    }
+}
+
+function handlePiepBadgeClick() {
+    openChickBonusModal();
+    if (!chickState.currentQuestion || chickState.completedOnCurrent) loadRandomChickQuestion();
+}
+
+function triggerSecretChick(event) {
+    if (event) event.stopPropagation();
+    const overlay = document.getElementById('chickJumpOverlay');
+    const sprite = document.getElementById('chickJumpSprite');
+    if (overlay && sprite) {
+        overlay.classList.remove('hidden');
+        sprite.classList.remove('animate-chick-pop');
+        void sprite.offsetWidth;
+        sprite.classList.add('animate-chick-pop');
+    }
+    setTimeout(() => {
+        if (overlay) overlay.classList.add('hidden');
+        openChickBonusModal();
+        if (!chickState.currentQuestion || chickState.completedOnCurrent) loadRandomChickQuestion();
+    }, 680);
+}
+
+function openChickBonusModal() {
+    document.getElementById('chickBonusModal').classList.remove('hidden');
+    if (!chickState.currentQuestion) loadRandomChickQuestion();
+}
+
+function closeChickBonusModal() {
+    document.getElementById('chickBonusModal').classList.add('hidden');
+}
+
+function loadRandomChickQuestion() {
+    const others = CHICK_BONUS_QUESTIONS.filter(q => !chickState.currentQuestion || q.id !== chickState.currentQuestion.id);
+    const chosen = others[Math.floor(Math.random() * others.length)];
+
+    chickState.currentQuestion = chosen;
+    chickState.selectedMcIndex = null;
+    chickState.attemptsOnCurrent = 0;
+    chickState.completedOnCurrent = false;
+
+    document.getElementById('bonusParagraphBadge').textContent = chosen.paragraph;
+    document.getElementById('bonusIllustrationContainer').innerHTML = chosen.illustration;
+    document.getElementById('bonusQuestionText').textContent = chosen.question;
+    document.getElementById('bonusFeedbackBox').classList.add('hidden');
+    document.getElementById('bonusCompletedIndicator').classList.add('hidden');
+
+    const checkBtn = document.getElementById('checkBonusBtn');
+    checkBtn.disabled = false;
+    checkBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+
+    const answerArea = document.getElementById('bonusAnswerArea');
+    if (chosen.type === 'mc') {
+        answerArea.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${chosen.options.map((opt, idx) => `
+            <button type="button" onclick="selectChickMcOption(${idx})" id="chickMcOpt_${idx}" class="chick-mc-btn text-left px-3.5 py-2.5 rounded-xl border border-white/15 bg-white/5 hover:border-fiowis-primary text-xs sm:text-sm font-medium text-gray-200 transition flex items-center space-x-2">
+                <span class="w-5 h-5 rounded-full bg-white/10 text-[11px] font-bold flex items-center justify-center shrink-0">${String.fromCharCode(65 + idx)}</span>
+                <span>${opt}</span>
+            </button>`).join('')}</div>`;
+    } else {
+        answerArea.innerHTML = `
+            <div class="flex items-center space-x-2">
+                <input type="text" id="bonusTextInput" onkeydown="if(event.key==='Enter') checkChickBonusAnswer()" placeholder="${chosen.placeholder}" class="flex-1 bg-black/50 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-fiowis-primary">
+                <span class="px-3 py-2.5 rounded-xl bg-white/10 text-gray-300 text-xs font-bold">${chosen.unit}</span>
+            </div>`;
+    }
+}
+
+function selectChickMcOption(idx) {
+    if (chickState.completedOnCurrent) return;
+    chickState.selectedMcIndex = idx;
+    document.querySelectorAll('.chick-mc-btn').forEach((btn, i) => {
+        btn.classList.toggle('border-fiowis-primary', i === idx);
+        btn.classList.toggle('bg-fiowis-primary/20', i === idx);
+    });
+}
+
+function spawnChickConfetti() {
+    const container = document.getElementById('chickConfettiContainer');
+    if (!container) return;
+    container.innerHTML = '';
+    const colors = ['#facc15', '#8172f8', '#10b981', '#38bdf8', '#fb7185'];
+    for (let i = 0; i < 24; i++) {
+        const piece = document.createElement('span');
+        piece.className = 'confetti-piece';
+        piece.style.left = `${Math.random() * 94 + 3}%`;
+        piece.style.top = `${Math.random() * 14}%`;
+        piece.style.backgroundColor = colors[i % colors.length];
+        piece.style.animationDelay = `${Math.random() * 0.25}s`;
+        container.appendChild(piece);
+    }
+}
+
+function checkChickBonusAnswer() {
+    const q = chickState.currentQuestion;
+    if (!q || chickState.completedOnCurrent) return;
+
+    let isCorrect = false;
+    if (q.type === 'mc') {
+        if (chickState.selectedMcIndex === null) return;
+        isCorrect = chickState.selectedMcIndex === q.correctIndex;
+    } else {
+        const input = document.getElementById('bonusTextInput');
+        const val = (input?.value || '').trim().toLowerCase().replace(/\s+/g, '');
+        if (!val) return;
+        isCorrect = q.acceptedAnswers.map(a => a.toLowerCase().replace(/\s+/g, '')).includes(val);
+    }
+
+    chickState.attemptsOnCurrent++;
+    const feedbackBox = document.getElementById('bonusFeedbackBox');
+    feedbackBox.classList.remove('hidden', 'bg-emerald-500/15', 'border-emerald-400/40', 'text-emerald-200', 'bg-rose-500/15', 'border-rose-400/40', 'text-rose-200');
+
+    if (isCorrect) {
+        chickState.completedOnCurrent = true;
+        const firstTry = chickState.attemptsOnCurrent === 1;
+        addXP(firstTry ? 30 : 15);
+
+        if (firstTry) {
+            chickState.piepCount++;
+            if (!chickState.championUnlocked) {
+                chickState.championUnlocked = true;
+                document.getElementById('secretChampionRewardBox').classList.remove('hidden');
+            }
+            updatePiepCounterUI(true);
+        }
+
+        spawnChickConfetti();
+        feedbackBox.classList.add('bg-emerald-500/15', 'border-emerald-400/40', 'text-emerald-200');
+        feedbackBox.innerHTML = `<div class="font-bold">🎉 Piep-piep! Helemaal goed!</div><div>${q.explanation}</div>`;
+
+        document.getElementById('bonusCompletedIndicator').classList.remove('hidden');
+        document.getElementById('bonusCompletedIndicator').classList.add('flex');
+        const checkBtn = document.getElementById('checkBonusBtn');
+        checkBtn.disabled = true;
+        checkBtn.classList.add('opacity-50', 'cursor-not-allowed');
+    } else {
+        feedbackBox.classList.add('bg-rose-500/15', 'border-rose-400/40', 'text-rose-200');
+        feedbackBox.innerHTML = `<div class="font-bold">🐥 Piep... nog niet helemaal!</div><div>Probeer het nog eens!</div>`;
+    }
+}
+
+// =====================================================================
+// 10. INITIALISATIE BIJ OPSTARTEN
+// =====================================================================
 window.addEventListener('resize', () => {
-    if (currentTab === 'passer') initCompassCanvas();
-    if (currentTab === 'liniaal') initRulerCanvas();
-    if (currentTab === '3dshapes') init3DScene();
-    if (currentTab === 'grafiek') drawFunction();
+    if (currentView === 'tools') {
+        if (currentToolTab === 'passer') resizeCompassCanvas();
+        if (currentToolTab === 'graph') drawGraph();
+    }
+    if (currentView === '3d') resize3DScene();
 });
 
-window.addEventListener('DOMContentLoaded', () => {
-    const enterBtn = document.getElementById('enterAppBtn');
-    if (enterBtn) {
-        enterBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            enterFiowisApp('home');
-        });
-    }
-
-    if (window.location.hash === '#app') {
-        enterFiowisApp('home');
-    } else {
-        switchTab('home');
-    }
+document.addEventListener('DOMContentLoaded', () => {
+    loadPracticeQuestion();
+    solveABC();
+    solvePythagoras();
+    updatePointsUI();
+    updateWalletAndShopUI();
+    setupCompassEvents();
+    updateCompassCalculations();
+    updateStreakUI();
+    updatePiepCounterUI(false);
 });
