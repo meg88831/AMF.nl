@@ -1,263 +1,256 @@
-/* ==========================================
-   Kleurpalet & Variabelen
-   ========================================== */
-:root {
-    --primary-blue: #0284c7;
-    --primary-blue-hover: #0369a1;
-    --primary-blue-light: #e0f2fe;
-
-    --accent-green: #10b981;
-    --accent-green-hover: #059669;
-    --accent-green-light: #d1fae5;
-
-    --fiowis-purple: #7c69ef;
-    --fiowis-purple-light: #8b7cf8;
-    --fiowis-purple-hover: #6a55e6;
-
-    --bg-page: #f8fafc;
-    --bg-card: #ffffff;
-    --bg-subtle: #f1f5f9;
-    
-    --border-color: #e2e8f0;
-    --border-hover: #cbd5e1;
-
-    --text-primary: #0f172a;
-    --text-secondary: #475569;
-    --text-muted: #94a3b8;
-
-    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.07), 0 2px 4px -2px rgb(0 0 0 / 0.05);
-    --shadow-lg: 0 10px 15px -3px rgb(14 165 233 / 0.1), 0 4px 6px -4px rgb(16 185 129 / 0.1);
-    
-    --gradient-hero: linear-gradient(135deg, #0284c7 0%, #0d9488 50%, #10b981 100%);
-}
-
-.dark {
-    --bg-page: #0f172a;
-    --bg-card: #1e293b;
-    --bg-subtle: #334155;
-    --border-color: #334155;
-    --border-hover: #475569;
-    --text-primary: #f8fafc;
-    --text-secondary: #cbd5e1;
-    --text-muted: #64748b;
-}
+/* =====================================================================
+   FIOWIS - GEZAMENLIJKE STYLING (CHALKBOARD, GLASSMORPHISM & ANIMATIES)
+   ===================================================================== */
 
 body {
-    background-color: var(--bg-page);
-    color: var(--text-primary);
-    transition: background-color 0.3s ease, color 0.3s ease;
+    background-color: #08080C;
+    color: #FFFFFF;
+    overflow-x: hidden;
+    user-select: none;
 }
 
-/* ==========================================
-   Fiowis Landingspagina (Chalkboard Hero)
-   ========================================== */
-.fiowis-landing {
-    background-color: #08080a;
-    color: #ffffff;
-    min-height: 100vh;
-    position: relative;
-    overflow-x: hidden;
+.selectable-text {
+    user-select: text;
+}
+
+/* Subtiele krijtbord wiskunde-achtergrond */
+.math-bg-pattern {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background-color: #07070A;
+    background-image: 
+        radial-gradient(circle at 50% 0%, rgba(124, 93, 250, 0.15) 0%, transparent 60%),
+        radial-gradient(circle at 85% 85%, rgba(99, 102, 241, 0.09) 0%, transparent 50%);
+    overflow: hidden;
 }
 
 .fiowis-chalkboard-bg {
-    background-color: #08080a;
-    background-image:
-        radial-gradient(circle at 50% 48%, rgba(8, 8, 10, 0.52) 0%, rgba(8, 8, 10, 0.84) 75%, rgba(5, 5, 7, 0.96) 100%),
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='600' viewBox='0 0 900 600'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.16' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ctext x='45' y='95' fill='%23ffffff' fill-opacity='0.18' stroke='none' font-family='Comic Sans MS, Chalkboard SE, cursive' font-size='34'%3Ec%C2%B2 = a%C2%B2 + b%C2%B2%3C/text%3E%3Ctext x='365' y='88' fill='%23ffffff' fill-opacity='0.17' stroke='none' font-family='Comic Sans MS, Chalkboard SE, cursive' font-size='32'%3E%CF%80 = 3.14%3C/text%3E%3Ctext x='685' y='95' fill='%23ffffff' fill-opacity='0.2' stroke='none' font-family='Comic Sans MS, Chalkboard SE, cursive' font-size='38'%3EE = mc%C2%B2%3C/text%3E%3Ctext x='635' y='315' fill='%23ffffff' fill-opacity='0.17' stroke='none' font-family='Comic Sans MS, Chalkboard SE, cursive' font-size='32'%3EZ%C2%B2 = Y%C2%B2 + 3%3C/text%3E%3Ctext x='535' y='415' fill='%23ffffff' fill-opacity='0.15' stroke='none' font-family='Comic Sans MS, Chalkboard SE, cursive' font-size='22'%3Ey(x) = cos(%C2%B7x)%3C/text%3E%3Ctext x='540' y='525' fill='%23ffffff' fill-opacity='0.18' stroke='none' font-family='Comic Sans MS, Chalkboard SE, cursive' font-size='40'%3EE = mc%C2%B2%3C/text%3E%3Ctext x='175' y='525' fill='%23ffffff' fill-opacity='0.18' stroke='none' font-family='Comic Sans MS, Chalkboard SE, cursive' font-size='42'%3E%CF%80%3C/text%3E%3Ctext x='60' y='555' fill='%23ffffff' fill-opacity='0.15' stroke='none' font-family='Comic Sans MS, Chalkboard SE, cursive' font-size='26'%3Ec%C2%B2 + a%C2%B2%3C/text%3E%3Cpath d='M30 345 L165 345 L165 415 L30 415 Z M30 415 L165 345'/%3E%3Cpath d='M430 165 L515 70 L515 165 Z'/%3E%3Cpath d='M735 335 L735 465 M665 400 L815 400'/%3E%3Cpath d='M731 343 L735 335 L739 343 M807 396 L815 400 L807 404'/%3E%3Cpath d='M695 435 Q735 395 785 355'/%3E%3Cpath d='M85 465 L145 465 M115 445 L115 485'/%3E%3Ccircle cx='215' cy='485' r='10'/%3E%3Cpath d='M35 485 L215 485' stroke-width='3'/%3E%3Cpath d='M425 485 L845 485' stroke-width='2.2'/%3E%3Cpath d='M255 155 Q295 110 335 155 T415 155'/%3E%3Cpath d='M580 185 C610 150, 650 220, 685 180'/%3E%3Cpath d='M195 235 L255 235 M225 215 L225 255'/%3E%3C/g%3E%3C/svg%3E");
-    background-size: cover, 900px 600px;
-    background-position: center, center;
+    background-color: #0a0a0f;
+    background-image: 
+        radial-gradient(circle at 50% 35%, rgba(124, 105, 239, 0.18) 0%, rgba(10, 10, 15, 0.92) 65%),
+        url("data:image/svg+xml,%3Csvg width='400' height='400' viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.04' stroke-width='1.2'%3E%3Cpath d='M0 50 H400 M0 100 H400 M0 150 H400 M0 200 H400 M0 250 H400 M0 300 H400 M0 350 H400 M50 0 V400 M100 0 V400 M150 0 V400 M200 0 V400 M250 0 V400 M300 0 V400 M350 0 V400'/%3E%3Ccircle cx='95' cy='95' r='36'/%3E%3Cpath d='M95 95 L125 75'/%3E%3Cpolygon points='280,60 340,145 250,145'/%3E%3Cpath d='M262 145 L262 133 L274 133'/%3E%3Cpath d='M60 310 Q 110 230 160 310 T 260 310'/%3E%3Ctext x='295' y='285' fill='%23ffffff' fill-opacity='0.05' font-family='monospace' font-size='16' stroke='none'%3Ea² + b² = c²%3C/text%3E%3Ctext x='45' y='215' fill='%23ffffff' fill-opacity='0.05' font-family='monospace' font-size='15' stroke='none'%3Eπ ≈ 3,14%3C/text%3E%3Ctext x='215' y='205' fill='%23ffffff' fill-opacity='0.05' font-family='monospace' font-size='14' stroke='none'%3Ef(x) = 2x + 1%3C/text%3E%3C/g%3E%3C/svg%3E");
+    background-size: cover, 400px 400px;
 }
 
-.fiowis-nav-link {
-    position: relative;
-    color: rgba(255, 255, 255, 0.88);
-    font-size: 0.9rem;
-    font-weight: 500;
-    padding: 0.35rem 0.15rem;
-    transition: color 0.2s ease;
+.chalk-formula {
+    font-family: 'Times New Roman', serif;
+    font-style: italic;
+    fill: rgba(255, 255, 255, 0.045);
+    pointer-events: none;
 }
 
-.fiowis-nav-link:hover {
-    color: #ffffff;
+/* Glassmorphism Kaarten */
+.glass-card {
+    background: rgba(17, 17, 24, 0.82);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.fiowis-nav-link.active {
-    color: #ffffff;
-    font-weight: 600;
+.glass-card-interactive:hover {
+    background: rgba(24, 24, 36, 0.94);
+    border-color: rgba(124, 93, 250, 0.55);
+    transform: translateY(-4px);
+    box-shadow: 0 18px 40px -12px rgba(124, 93, 250, 0.32);
 }
 
-.fiowis-nav-link.active::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: -6px;
-    height: 2px;
-    background-color: #ffffff;
-    border-radius: 9999px;
+/* Primaire Paarse Glow Knoppen */
+.fiowis-btn-primary {
+    background: linear-gradient(135deg, #7c5dfa 0%, #6366f1 100%);
+    box-shadow: 0 6px 24px -4px rgba(124, 93, 250, 0.5);
+    transition: all 0.2s ease;
 }
 
-/* Custom Fiowis 'i' met paarse punt */
-.fiowis-dot-i {
-    position: relative;
-    display: inline-block;
-}
-
-.fiowis-dot-i::after {
-    content: "";
-    position: absolute;
-    top: 0.08em;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 0.19em;
-    height: 0.19em;
-    border-radius: 9999px;
-    background-color: var(--fiowis-purple-light);
-}
-
-/* Glowing Paarse CTA Knop */
-.fiowis-cta-btn {
-    background: linear-gradient(135deg, #8373f5 0%, #725ee8 100%);
-    color: #ffffff;
-    border-radius: 9999px;
-    box-shadow: 0 0 28px rgba(124, 105, 239, 0.55), 0 8px 20px rgba(0, 0, 0, 0.45);
-    transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
-}
-
-.fiowis-cta-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 0 38px rgba(139, 124, 248, 0.8), 0 12px 24px rgba(0, 0, 0, 0.5);
+.fiowis-btn-primary:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 30px -4px rgba(124, 93, 250, 0.72);
     filter: brightness(1.06);
 }
 
-.fiowis-cta-btn:active {
-    transform: translateY(0);
+.fiowis-btn-primary:active {
+    transform: translateY(1px);
 }
 
-/* Scroll Indicator Pill onderaan Hero */
-.fiowis-scroll-pill {
-    width: 28px;
-    height: 46px;
-    border: 1.5px solid rgba(255, 255, 255, 0.85);
+/* Fiowis Puntje op de 'i' */
+.fiowis-dot-i {
+    display: inline-block;
+    position: relative;
+}
+.fiowis-dot-i::after {
+    content: '';
+    position: absolute;
+    top: 0.14em;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0.16em;
+    height: 0.16em;
     border-radius: 9999px;
-    display: inline-flex;
+    background-color: #8172f8;
+    box-shadow: 0 0 12px rgba(129, 114, 248, 0.9);
+}
+
+/* Landingspagina Navigatie & Scroll Pill */
+.fiowis-nav-link {
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 0.875rem;
+    font-weight: 500;
+    position: relative;
+    padding: 0.25rem 0;
+    transition: color 0.2s ease;
+}
+.fiowis-nav-link:hover,
+.fiowis-nav-link.active {
+    color: #ffffff;
+}
+.fiowis-nav-link.active::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -4px;
+    height: 2px;
+    border-radius: 999px;
+    background: #8172f8;
+}
+
+.fiowis-scroll-pill {
+    width: 34px;
+    height: 52px;
+    border-radius: 9999px;
+    border: 1.5px solid rgba(255, 255, 255, 0.28);
+    color: rgba(255, 255, 255, 0.78);
+    display: flex;
     align-items: center;
     justify-content: center;
-    color: #ffffff;
-    transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
-    animation: bounceSlow 2.4s infinite ease-in-out;
+    transition: all 0.25s ease;
+    animation: fiowisBounce 2.2s infinite ease-in-out;
 }
-
 .fiowis-scroll-pill:hover {
-    border-color: #ffffff;
-    background-color: rgba(255, 255, 255, 0.1);
+    border-color: #8172f8;
+    color: #ffffff;
+    background: rgba(129, 114, 248, 0.15);
 }
 
-@keyframes bounceSlow {
-    0%, 100% {
-        transform: translateY(0);
-    }
-    50% {
-        transform: translateY(5px);
-    }
+@keyframes fiowisBounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(6px); }
 }
 
-/* ==========================================
-   Bestaande App Styles
-   ========================================== */
-canvas, #threeContainer {
-    touch-action: none;
-    user-select: none;
-    border-radius: 0.75rem;
+@keyframes flamePulse {
+    0%, 100% { transform: scale(1) rotate(-3deg); }
+    50% { transform: scale(1.18) rotate(3deg); }
+}
+.animate-flame {
+    display: inline-block;
+    animation: flamePulse 1.6s infinite ease-in-out;
 }
 
-#compassCanvas, #rulerCanvas {
-    touch-action: none;
-}
-
+/* Scrollbars */
 ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
 }
-
 ::-webkit-scrollbar-track {
-    background: var(--bg-subtle);
-    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.02);
 }
-
 ::-webkit-scrollbar-thumb {
-    background: linear-gradient(180deg, #38bdf8 0%, #34d399 100%);
+    background: rgba(124, 93, 250, 0.4);
     border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-    background: linear-gradient(180deg, #0284c7 0%, #059669 100%);
 }
 
 .no-scrollbar::-webkit-scrollbar {
     display: none;
 }
-
 .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
 }
 
-input:focus, select:focus, button:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
-    border-color: var(--accent-green);
+canvas {
+    touch-action: none;
+    user-select: none;
 }
 
-input[type="range"] {
-    accent-color: var(--primary-blue);
-    transition: accent-color 0.2s ease;
+/* =====================================================================
+   EASTER EGG: VERBORGEN KUIKENTJE & CONFETTI ANIMATIES
+   ===================================================================== */
+@keyframes chickWobble {
+    0%, 100% { transform: rotate(-4deg) translateY(0); }
+    50% { transform: rotate(5deg) translateY(-1.5px); }
+}
+.animate-chick-wobble {
+    transform-origin: 50% 85%;
+    animation: chickWobble 2.8s infinite ease-in-out;
 }
 
-.bg-gradient-hero {
-    background: var(--gradient-hero);
+@keyframes chickBlink {
+    0%, 46%, 50%, 94%, 100% { transform: scaleY(1); }
+    48%, 96% { transform: scaleY(0.12); }
+}
+.animate-chick-blink {
+    transform-origin: center;
+    transform-box: fill-box;
+    animation: chickBlink 4.2s infinite ease-in-out;
 }
 
-.card-hover-effect {
-    background-color: var(--bg-card);
-    border: 1px solid var(--border-color);
-    box-shadow: var(--shadow-sm);
-    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+@keyframes chickPopJump {
+    0% { transform: translateY(36px) scale(0.4) rotate(-14deg); opacity: 0; }
+    45% { transform: translateY(-28px) scale(1.22) rotate(8deg); opacity: 1; }
+    72% { transform: translateY(4px) scale(0.95) rotate(-4deg); opacity: 1; }
+    100% { transform: translateY(-6px) scale(1.05) rotate(0deg); opacity: 1; }
+}
+.animate-chick-pop {
+    animation: chickPopJump 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-.card-hover-effect:hover {
-    transform: translateY(-2px);
-    border-color: var(--accent-green);
-    box-shadow: var(--shadow-lg);
+@keyframes chickHappyBounce {
+    0%, 100% { transform: translateY(0) scale(1) rotate(0deg); }
+    25% { transform: translateY(-14px) scale(1.12) rotate(-8deg); }
+    50% { transform: translateY(0) scale(0.96) rotate(0deg); }
+    75% { transform: translateY(-10px) scale(1.08) rotate(8deg); }
+}
+.animate-chick-happy {
+    animation: chickHappyBounce 0.75s ease-in-out 2;
 }
 
-@keyframes pulse-flame {
-    0%, 100% { 
-        transform: scale(1); 
-        filter: drop-shadow(0 0 2px rgba(245, 158, 11, 0.4));
+@keyframes confettiFall {
+    0% { transform: translateY(-12px) rotate(0deg) scale(1); opacity: 1; }
+    100% { transform: translateY(150px) rotate(540deg) scale(0.75); opacity: 0; }
+}
+.confetti-piece {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    pointer-events: none;
+    animation: confettiFall 1.35s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+
+@keyframes celebrateGlow {
+    0% {
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25), 0 0 0 0 rgba(16, 185, 129, 0.75);
+        border-color: rgba(16, 185, 129, 0.9);
     }
-    50% { 
-        transform: scale(1.18); 
-        filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.7));
+    50% {
+        box-shadow: 0 25px 60px -8px rgba(124, 105, 239, 0.55), 0 0 36px 8px rgba(16, 185, 129, 0.45);
+        border-color: rgba(124, 105, 239, 0.95);
+    }
+    100% {
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25), 0 0 0 0 rgba(129, 114, 248, 0);
     }
 }
-
-.animate-flame {
-    animation: pulse-flame 2s infinite ease-in-out;
+.celebrate-glow {
+    animation: celebrateGlow 2.4s ease-out forwards;
 }
 
-section {
-    animation: fadeIn 0.25s ease-in-out;
+@keyframes piepBadgePop {
+    0% { transform: scale(1); }
+    35% { transform: scale(1.22) rotate(-4deg); }
+    70% { transform: scale(0.95) rotate(3deg); }
+    100% { transform: scale(1) rotate(0deg); }
 }
-
-@keyframes fadeIn {
-    from {
-        opacity: 0;
-        transform: translateY(4px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
+.piep-badge-pop {
+    animation: piepBadgePop 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
