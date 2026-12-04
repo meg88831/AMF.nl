@@ -66,6 +66,9 @@ function navigateTo(viewName) {
             activeMNav.classList.remove('text-gray-300');
         }
 
+        if (viewName === 'dashboard') {
+            randomizeChickPosition();
+        }
         if (viewName === 'tools') {
             closeAllToolWidgets();
             switchTool(currentToolTab || 'passer');
@@ -2406,6 +2409,48 @@ function generateSmartMathTutorReply(question) {
 // =====================================================================
 // 9. GEHEIM KUIKENTJE (EASTER EGG & PIEP-TELLER)
 // =====================================================================
+let lastChickSpotIndex = -1;
+
+function randomizeChickPosition() {
+    const chickBtn = document.getElementById('secretChickBtn');
+    const dashboardSection = document.getElementById('view-dashboard');
+    if (!chickBtn || !dashboardSection) return;
+
+    // Zoek alle 4 hoofdkaarten op het dashboard
+    const cardsGrid = dashboardSection.querySelector('.grid');
+    if (!cardsGrid) return;
+    const cards = Array.from(cardsGrid.children);
+
+    // Kies een willekeurige kaart en hoek/positie (niet 2x achter elkaar dezelfde)
+    const spots = [
+        { cardIndex: 0, classes: 'absolute -top-4 right-5 z-0' },
+        { cardIndex: 0, classes: 'absolute -top-4 left-6 z-0' },
+        { cardIndex: 1, classes: 'absolute -top-4 right-5 z-0' },
+        { cardIndex: 1, classes: 'absolute -top-4 left-6 z-0' },
+        { cardIndex: 2, classes: 'absolute -top-4 right-5 z-0' },
+        { cardIndex: 2, classes: 'absolute -top-4 left-6 z-0' },
+        { cardIndex: 3, classes: 'absolute -top-4 right-4 z-0' },
+        { cardIndex: 3, classes: 'absolute -top-4 left-6 z-0' }
+    ];
+
+    let chosenIndex;
+    do {
+        chosenIndex = Math.floor(Math.random() * spots.length);
+    } while (chosenIndex === lastChickSpotIndex && spots.length > 1);
+    lastChickSpotIndex = chosenIndex;
+
+    const spot = spots[chosenIndex];
+    const targetCard = cards[spot.cardIndex];
+    if (!targetCard) return;
+
+    // Zorg dat de doelkaart 'relative' heeft zodat het kuikentje erboven kan uitpiepen
+    targetCard.classList.add('relative');
+
+    // Verplaats het kuikentje naar de nieuwe kaart en hoek
+    chickBtn.className = `${spot.classes} w-10 h-10 flex items-center justify-center rounded-full focus:outline-none cursor-pointer opacity-85 hover:opacity-100 transition-opacity`;
+    targetCard.prepend(chickBtn);
+}
+
 const CHICK_BONUS_QUESTIONS = [
     {
         id: 'h1_1',
@@ -2484,6 +2529,7 @@ function triggerSecretChick(event) {
     }
     setTimeout(() => {
         if (overlay) overlay.classList.add('hidden');
+        randomizeChickPosition(); // Verstop het kuikentje op een nieuwe plek!
         openChickBonusModal();
         if (!chickState.currentQuestion || chickState.completedOnCurrent) loadRandomChickQuestion();
     }, 680);
@@ -2627,4 +2673,5 @@ document.addEventListener('DOMContentLoaded', () => {
     updateCompassCalculations();
     updateStreakUI();
     updatePiepCounterUI(false);
+    randomizeChickPosition(); // Zet het kuikentje bij opstarten op een willekeurige plek
 });
