@@ -2,7 +2,7 @@
 
 ## Klantwens
 [Wie is de klant en wat wil die kunnen doen?]
-Meneer Vital Schafer
+Meneer... Wiskunde docent
 Keuze uit verschillende keuze wiskunde boeken en verschillende school niveaus
 
 ## Hoofdissues
