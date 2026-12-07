@@ -22,4 +22,3 @@ Keuze uit verschillende keuze wiskunde boeken en verschillende school niveaus
 - [Broncode] (https://mail.google.com/mail/u/0/#inbox/FMfcgzQjhKVXLcPqhfcVFSNnSKDcbTTn?projector=1&messagePartId=0.1)
 - [Broncode] (https://mail.google.com/mail/u/0/#inbox/FMfcgzQjhKVXLcPqhfcVFSNnSKDcbTTn?projector=1&messagePartId=0.1)
 - [Open de demo] (https://meg88831.github.io/Fiowis/)
-- Link eerste test E (...)
