@@ -2302,7 +2302,7 @@ function clearTutorChat() {
                 <i class="fa-solid fa-wand-magic-sparkles"></i>
             </div>
             <div class="bg-white/5 border border-white/10 rounded-2xl rounded-tl-none p-4 text-sm text-gray-200 leading-relaxed">
-                Gesprek gewist! Stel gerust een nieuwe wiskundevraag.
+                Gesprek gewist! Stel gerust een nieuwe wiskunde- of rekenvraag.
             </div>
         </div>`;
 }
@@ -2322,7 +2322,7 @@ function sendSuggestedQuestion(text) {
     setTimeout(() => {
         const reply = generateSmartMathTutorReply(text);
         appendChatBubble('ai', reply);
-    }, 320);
+    }, 280);
 }
 
 function handleTutorSubmit(e) {
@@ -2379,18 +2379,37 @@ function tutorSimplifyFrac(num, den) {
     return d === 1 ? `${n}` : `${n}/${d}`;
 }
 
+function normalizeDutchMathToSymbols(text) {
+    return String(text)
+        .toLowerCase()
+        .replace(/,/g, '.')
+        .replace(/×/g, '*')
+        .replace(/·/g, '*')
+        .replace(/÷/g, '/')
+        .replace(/−/g, '-')
+        .replace(/²/g, '^2')
+        .replace(/³/g, '^3')
+        .replace(/⁴/g, '^4')
+        .replace(/⁵/g, '^5')
+        .replace(/\bgedeeld\s+door\b/g, '/')
+        .replace(/\bdelen\s+door\b/g, '/')
+        .replace(/\bkeer\b/g, '*')
+        .replace(/\bmaal\b/g, '*')
+        .replace(/\bplus\b/g, '+')
+        .replace(/\bmin\b/g, '-')
+        .replace(/\btot\s+de\s+macht\b/g, '^')
+        .replace(/\btot\s+de\b/g, '^')
+        .replace(/\bin\s+het\s+kwadraat\b/g, '^2')
+        .replace(/\bkwadraat\s+(?:van|uit)\s+(-?\d+(?:\.\d+)?)/g, '($1)^2')
+        .replace(/\bderdemachtswortel\s+(?:van|uit)\s+(-?\d+(?:\.\d+)?)/g, 'cbrt($1)')
+        .replace(/\bwortel\s+(?:van|uit)\s+(-?\d+(?:\.\d+)?)/g, 'sqrt($1)');
+}
+
 function tutorEvalSafe(expr) {
     try {
-        let s = String(expr)
-            .toLowerCase()
-            .replace(/,/g, '.')
-            .replace(/×/g, '*')
-            .replace(/÷/g, '/')
-            .replace(/:/g, '/')
-            .replace(/−/g, '-')
+        let s = normalizeDutchMathToSymbols(expr)
             .replace(/π/g, 'Math.PI')
             .replace(/\bpi\b/g, 'Math.PI')
-            .replace(/\be\b/g, 'Math.E')
             .replace(/√\s*\(([^)]+)\)/g, 'Math.sqrt($1)')
             .replace(/√\s*(\d+(?:\.\d+)?)/g, 'Math.sqrt($1)')
             .replace(/\^/g, '**')
@@ -2400,9 +2419,9 @@ function tutorEvalSafe(expr) {
             .replace(/\bsin\s*\(([^)]+)\)/g, 'Math.sin(($1)*Math.PI/180)')
             .replace(/\bcos\s*\(([^)]+)\)/g, 'Math.cos(($1)*Math.PI/180)')
             .replace(/\btan\s*\(([^)]+)\)/g, 'Math.tan(($1)*Math.PI/180)')
-            .replace(/\b(sqrt|abs|log|ln)\b/g, (m) => m === 'ln' ? 'Math.log' : `Math.${m}`);
+            .replace(/\b(sqrt|cbrt|abs|log|ln)\b/g, (m) => m === 'ln' ? 'Math.log' : `Math.${m}`);
 
-        if (!/^[0-9+\-*/().\sMathPIEsqrtabslog]+$/.test(s)) return null;
+        if (!/^[0-9+\-*/().\sMathPIsqrtcbrtabslog]+$/.test(s)) return null;
         const val = Function(`"use strict"; return (${s});`)();
         return (typeof val === 'number' && isFinite(val)) ? val : null;
     } catch (_) {
@@ -2415,32 +2434,34 @@ function isMathematicalQuestion(text) {
     if (!q) return false;
 
     const mathKeywords = [
-        'wiskunde', 'rekenen', 'bereken', 'los op', 'oplossen', 'herleid', 'herleiden',
-        'vereenvoudig', 'ontbind', 'factoriseer', 'vergelijking', 'formule', 'balansmethode',
+        'wiskunde', 'rekenen', 'rekensom', 'som', 'sommen', 'bereken', 'reken uit',
+        'los op', 'oplossen', 'herleid', 'herleiden', 'vereenvoudig', 'ontbind', 'factoriseer',
+        'vergelijking', 'formule', 'formules', 'balansmethode', 'stelling', 'stellingen',
         'abc-formule', 'abc formule', 'discriminant', 'kwadratisch', 'kwadraat', 'wortel',
-        'macht', 'machten', 'exponent', 'logaritme', 'wetenschappelijke notatie',
+        'macht', 'machten', 'tot de macht', 'exponent', 'logaritme', 'wetenschappelijke notatie',
         'breuk', 'breuken', 'teller', 'noemer', 'procent', 'percentage', 'korting',
         'toename', 'afname', 'btw', 'groeifactor', 'verhouding', 'verhoudingstabel',
-        'pythagoras', 'driehoek', 'vierhoek', 'vierkant', 'rechthoek', 'parallellogram',
+        'pythagoras', 'thales', 'driehoek', 'vierhoek', 'vierkant', 'rechthoek', 'parallellogram',
         'ruit', 'trapezium', 'cirkel', 'straal', 'diameter', 'omtrek', 'oppervlakte',
         'inhoud', 'volume', 'kubus', 'balk', 'cilinder', 'bol', 'kegel', 'piramide',
         'prisma', 'hoek', 'hoeken', 'hoekensom', 'graden', 'bissectrice', 'middelloodlijn',
         'hoogtelijn', 'symmetrie', 'symmetrieas', 'coördinaat', 'coördinaten', 'assenstelsel',
         'grafiek', 'parabool', 'hyperbool', 'lineair', 'hellingsgetal', 'richtingscoëfficiënt',
         'snijpunt', 'nulpunt', 'top', 'asymptoot', 'sinus', 'cosinus', 'tangens',
-        'sin', 'cos', 'tan', 'goniometrie', 'soscastoa', 'radialen',
+        'sin', 'cos', 'tan', 'goniometrie', 'soscastoa', 'radialen', 'sinusregel', 'cosinusregel',
         'statistiek', 'gemiddelde', 'mediaan', 'modus', 'spreidingsbreedte', 'kwartiel',
         'boxplot', 'cirkeldiagram', 'sectorhoek', 'frequentie', 'kans', 'kansrekening',
         'combinatie', 'permutatie', 'faculteit', 'afgeleide', 'differentiëren', 'integraal',
         'integreren', 'primitieve', 'limiet', 'vector', 'matrix', 'priemgetal', 'priemgetallen',
-        'ggd', 'kgv', 'deelbaar', 'rest', 'som', 'verschil', 'product', 'quotiënt',
-        'optellen', 'aftrekken', 'vermenigvuldigen', 'delen', 'x', 'y', 'f(x)', 'g(x)',
+        'ggd', 'kgv', 'deelbaar', 'rest', 'verschil', 'product', 'quotiënt',
+        'optellen', 'aftrekken', 'vermenigvuldigen', 'delen', 'gedeeld door', 'keer', 'maal',
+        'plus', 'min', 'snelheid', 'afstand', 'tijd', 'x', 'y', 'f(x)', 'g(x)',
         'π', 'pi', '√', '²', '³', '∠', '△', '∫', '∑', '∞', '±', '≈', '≠', '≤', '≥',
         'cm²', 'cm³', 'm²', 'm³', 'hectare', 'ha', 'km/u', 'm/s', 'liter'
     ];
 
     for (const kw of mathKeywords) {
-        if (kw.length <= 2 && /^[a-z]+$/.test(kw)) {
+        if (kw.length <= 3 && /^[a-z]+$/.test(kw)) {
             const re = new RegExp(`\\b${kw}\\b`, 'i');
             if (re.test(q)) return true;
         } else if (q.includes(kw)) {
@@ -2448,8 +2469,7 @@ function isMathematicalQuestion(text) {
         }
     }
 
-    // Bevat een wiskundige uitdrukking zoals 3+5, 12*4, 2x=10, 15%, etc.
-    if (/\d\s*[+\-*/×÷^=<>%]\s*\d/.test(q)) return true;
+    if (/\d\s*[+\-*/×÷^=<>%:]\s*\d/.test(q)) return true;
     if (/\d+\s*[a-z]\b/.test(q)) return true;
     if (/[a-z]\s*\^\s*\d+/.test(q)) return true;
 
@@ -2465,16 +2485,71 @@ function generateSmartMathTutorReply(question) {
 
     const raw = question.trim();
     const q = raw.toLowerCase();
-    const norm = q
-        .replace(/,/g, '.')
-        .replace(/×/g, '*')
-        .replace(/÷/g, '/')
-        .replace(/−/g, '-')
-        .replace(/²/g, '^2')
-        .replace(/³/g, '^3');
+    const norm = normalizeDutchMathToSymbols(q);
 
     // -----------------------------------------------------------------
-    // 1. KWADRATISCHE VERGELIJKING: ax^2 + bx + c = 0 (of = d)
+    // 1. MACHTSREKENVRAGEN MET LETTERS (bijv. x^2 * x^4 of (a^5)^3)
+    // -----------------------------------------------------------------
+    const powerMulMatch = norm.replace(/\s+/g, '').match(/^([a-z])\^(-?\d+)\*\1\^(-?\d+)$/);
+    if (powerMulMatch) {
+        const v = powerMulMatch[1];
+        const p1 = parseInt(powerMulMatch[2], 10);
+        const p2 = parseInt(powerMulMatch[3], 10);
+        return `
+            <p>Bij <strong>machten vermenigvuldigen</strong> met hetzelfde grondtal tel je de exponenten bij elkaar op:</p>
+            <p><strong>Regel:</strong> <code>aᵖ · aᵠ = aᵖ⁺ᵠ</code></p>
+            <p><strong>Uitwerking:</strong> <code>${v}^${p1} · ${v}^${p2} = ${v}^(${p1} + ${p2}) = <strong>${v}^${p1 + p2}</strong></code></p>`;
+    }
+
+    const powerDivMatch = norm.replace(/\s+/g, '').match(/^([a-z])\^(-?\d+)\/\1\^(-?\d+)$/);
+    if (powerDivMatch) {
+        const v = powerDivMatch[1];
+        const p1 = parseInt(powerDivMatch[2], 10);
+        const p2 = parseInt(powerDivMatch[3], 10);
+        return `
+            <p>Bij <strong>machten delen</strong> met hetzelfde grondtal trek je de exponenten van elkaar af:</p>
+            <p><strong>Regel:</strong> <code>aᵖ / aᵠ = aᵖ⁻ᵠ</code></p>
+            <p><strong>Uitwerking:</strong> <code>${v}^${p1} / ${v}^${p2} = ${v}^(${p1} − ${p2}) = <strong>${v}^${p1 - p2}</strong></code></p>`;
+    }
+
+    const powerOfPowerMatch = norm.replace(/\s+/g, '').match(/^\(([a-z])\^(-?\d+)\)\^(-?\d+)$/);
+    if (powerOfPowerMatch) {
+        const v = powerOfPowerMatch[1];
+        const p1 = parseInt(powerOfPowerMatch[2], 10);
+        const p2 = parseInt(powerOfPowerMatch[3], 10);
+        return `
+            <p>Bij een <strong>macht van een macht</strong> vermenigvuldig je de exponenten met elkaar:</p>
+            <p><strong>Regel:</strong> <code>(aᵖ)ᵠ = aᵖ·ᵠ</code></p>
+            <p><strong>Uitwerking:</strong> <code>(${v}^${p1})^${p2} = ${v}^(${p1} · ${p2}) = <strong>${v}^${p1 * p2}</strong></code></p>`;
+    }
+
+    // -----------------------------------------------------------------
+    // 2. MACHTEN MET GETALLEN UITGELEGD (bijv. 5 tot de macht 3 / 2^6)
+    // -----------------------------------------------------------------
+    const numPowerMatch = norm.match(/(?:wat\s*is\s*|bereken\s*)?(-?\d+(?:\.\d+)?)\s*\^\s*(-?\d+(?:\.\d+)?)/);
+    if (numPowerMatch && !norm.includes('=') && !/[a-z]/.test(norm.replace(/wat|is|bereken|tot|de|macht|het|kwadraat|van|uit|hoeveel|reken/g, ''))) {
+        const base = parseFloat(numPowerMatch[1]);
+        const exp = parseFloat(numPowerMatch[2]);
+        const res = Math.pow(base, exp);
+        if (isFinite(res)) {
+            let stepsText = '';
+            if (Number.isInteger(exp) && exp >= 2 && exp <= 8) {
+                const chain = Array(exp).fill(tutorFmt(base)).join(' × ');
+                stepsText = `<p><strong>Betekenis:</strong> <code>${tutorFmt(base)}^${exp} = ${chain}</code></p>`;
+            } else if (exp === 0) {
+                stepsText = `<p><strong>Rekenregel:</strong> Elk getal (behalve 0) tot de macht 0 is altijd <code>1</code>.</p>`;
+            } else if (exp < 0) {
+                stepsText = `<p><strong>Rekenregel:</strong> Een negatieve exponent betekent delen: <code>${tutorFmt(base)}^(${exp}) = 1 / ${tutorFmt(base)}^${Math.abs(exp)}</code></p>`;
+            }
+            return `
+                <p>Berekening van de macht <strong>${tutorFmt(base)} tot de macht ${tutorFmt(exp)}</strong>:</p>
+                ${stepsText}
+                <p><strong>Antwoord:</strong> <code><strong>${tutorFmt(res)}</strong></code></p>`;
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // 3. KWADRATISCHE VERGELIJKING: ax^2 + bx + c = 0 (of = d)
     // -----------------------------------------------------------------
     const quadMatch = norm.replace(/\s+/g, '').match(/^([+-]?\d*\.?\d*)x\^2([+-]\d+\.?\d*)x([+-]\d+\.?\d*)=([+-]?\d+\.?\d*)$/);
     if (quadMatch) {
@@ -2512,7 +2587,7 @@ function generateSmartMathTutorReply(question) {
     }
 
     // -----------------------------------------------------------------
-    // 2. LINEAIRE VERGELIJKING MET HAAKJES: bijv. 3(x + 4) = 27
+    // 4. LINEAIRE VERGELIJKING MET HAAKJES: bijv. 3(x + 4) = 27
     // -----------------------------------------------------------------
     const parenEqMatch = norm.replace(/\s+/g, '').match(/^([+-]?\d+\.?\d*)\(([+-]?\d*\.?\d*)x([+-]\d+\.?\d*)\)=([+-]?\d+\.?\d*)$/);
     if (parenEqMatch) {
@@ -2535,7 +2610,7 @@ function generateSmartMathTutorReply(question) {
     }
 
     // -----------------------------------------------------------------
-    // 3. LINEAIRE VERGELIJKING: ax + b = cx + d  OF  ax + b = c
+    // 5. LINEAIRE VERGELIJKING: ax + b = cx + d  OF  ax + b = c
     // -----------------------------------------------------------------
     const cleanEq = norm
         .replace(/los\s*op\s*:?/g, '')
@@ -2594,7 +2669,7 @@ function generateSmartMathTutorReply(question) {
     }
 
     // -----------------------------------------------------------------
-    // 4. HAAKJES WEGWERKEN: (x + a)(x + b) of k(ax + b)
+    // 6. HAAKJES WEGWERKEN: (x + a)(x + b) of k(ax + b)
     // -----------------------------------------------------------------
     const foilMatch = norm.replace(/\s+/g, '').match(/\(([a-z])([+-]\d+\.?\d*)\)\(\1([+-]\d+\.?\d*)\)/);
     if (foilMatch) {
@@ -2629,7 +2704,7 @@ function generateSmartMathTutorReply(question) {
     }
 
     // -----------------------------------------------------------------
-    // 5. PROCENTEN, KORTING, TOENAME/AFNAME & OUDE PRIJS
+    // 7. PROCENTEN, KORTING, TOENAME/AFNAME
     // -----------------------------------------------------------------
     const pctOfMatch = norm.match(/(\d+(?:\.\d+)?)\s*%\s*van\s*(\d+(?:\.\d+)?)/);
     if (pctOfMatch) {
@@ -2674,7 +2749,7 @@ function generateSmartMathTutorReply(question) {
     }
 
     // -----------------------------------------------------------------
-    // 6. BREUKEN REKENEN (bijv. 2/3 + 1/4, 3/5 * 2/7, 3/4 : 1/2)
+    // 8. BREUKEN REKENEN (bijv. 2/3 + 1/4, 3/5 * 2/7, 3/4 : 1/2)
     // -----------------------------------------------------------------
     const fracMatch = norm.match(/(-?\d+)\s*\/\s*(\d+)\s*([+\-*/:])\s*(-?\d+)\s*\/\s*(\d+)/);
     if (fracMatch) {
@@ -2715,7 +2790,7 @@ function generateSmartMathTutorReply(question) {
     }
 
     // -----------------------------------------------------------------
-    // 7. STATISTIEK: GEMIDDELDE, MEDIAAN & MODUS VAN EEN GETALLENRIJ
+    // 9. STATISTIEK: GEMIDDELDE, MEDIAAN & MODUS VAN EEN GETALLENRIJ
     // -----------------------------------------------------------------
     if (q.includes('gemiddelde') || q.includes('mediaan') || q.includes('modus')) {
         const nums = (norm.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
@@ -2741,13 +2816,15 @@ function generateSmartMathTutorReply(question) {
     }
 
     // -----------------------------------------------------------------
-    // 8. DIRECTE REKENSOMMEN, WORTELS, MACHTEN & GONIOMETRIE (sin/cos/tan)
+    // 10. DIRECTE REKENSOMMEN (DEEL-, KEER-, PLUS-, MIN-, WORTEL- & MACHTVRAGEN)
     // -----------------------------------------------------------------
     const strippedMathExpr = norm
-        .replace(/wat\s*is\s*/g, '')
-        .replace(/bereken\s*:?\s*/g, '')
+        .replace(/kun\s*je\s*(dit\s*)?(voor\s*me\s*)?(uitrekenen|berekenen|oplossen)\s*:?\s*/g, '')
         .replace(/hoeveel\s*is\s*/g, '')
+        .replace(/wat\s*is\s*(de\s*uitkomst\s*van\s*)?/g, '')
+        .replace(/bereken\s*:?\s*/g, '')
         .replace(/reken\s*uit\s*:?\s*/g, '')
+        .replace(/los\s*op\s*:?\s*/g, '')
         .replace(/=\s*\??/g, '')
         .replace(/\?/g, '')
         .trim();
@@ -2755,73 +2832,107 @@ function generateSmartMathTutorReply(question) {
     if (strippedMathExpr && !strippedMathExpr.includes('x') && !strippedMathExpr.includes('y')) {
         const evalResult = tutorEvalSafe(strippedMathExpr);
         if (evalResult !== null) {
+            const niceExpr = strippedMathExpr
+                .replace(/\*/g, ' × ')
+                .replace(/\//g, ' ÷ ')
+                .replace(/\s+/g, ' ')
+                .trim();
             return `
-                <p>Hier is de berekening van <strong>${raw.replace(/\?/g, '').trim()}</strong>:</p>
-                <p><strong>Uitkomst:</strong> <code><strong>${tutorFmt(evalResult)}</strong></code></p>
-                <p class="text-xs text-gray-400">Let op: bij <code>sin</code>, <code>cos</code> en <code>tan</code> rekent de tutor automatisch in <strong>graden</strong>.</p>`;
+                <p>Hier is de berekening van <strong>${niceExpr}</strong>:</p>
+                <p><strong>Uitkomst:</strong> <code><strong>${tutorFmt(evalResult)}</strong></code></p>`;
         }
     }
 
     // -----------------------------------------------------------------
-    // 9. THEMA-UITLEG VOOR ALLE OVERIGE WISKUNDE-ONDERWERPEN
+    // 11. ALLE STELLINGEN & FORMULES UITGEBREID UITLEGGEN
     // -----------------------------------------------------------------
     if (q.includes('pythagoras')) {
         return `
-            <p>De <strong>Stelling van Pythagoras</strong> gebruik je in een <em>rechthoekige driehoek</em>:</p>
-            <p><code>a² + b² = c²</code> (waarbij <strong>c</strong> altijd de schuine/langste zijde tegenover de rechte hoek is).</p>
-            <p><strong>Voorbeeld:</strong> Als <code>a = 3</code> en <code>b = 4</code>:<br>
-            1. <code>3² + 4² = 9 + 16 = 25</code><br>
-            2. <code>c = √25 = 5</code></p>`;
+            <p><strong>Stelling van Pythagoras:</strong> In elke <em>rechthoekige driehoek</em> geldt:</p>
+            <p><code>a² + b² = c²</code> (<strong>a</strong> en <strong>b</strong> zijn de rechthoekszijden, <strong>c</strong> is de schuine zijde tegenover de rechte hoek).</p>
+            <p><strong>Voorbeeld:</strong> Als <code>a = 6</code> en <code>b = 8</code>:<br>
+            1. <code>c² = 6² + 8² = 36 + 64 = 100</code><br>
+            2. <code>c = √100 = <strong>10</strong></code></p>`;
+    }
+
+    if (q.includes('thales')) {
+        return `
+            <p><strong>Stelling van Thales:</strong> Als een driehoek <code>ABC</code> in een cirkel ligt en zijde <code>AB</code> is de <strong>middellijn</strong> van die cirkel, dan is de hoek tegenover de middellijn (<code>∠C</code>) altijd een <strong>rechte hoek (90°)</strong>.</p>`;
+    }
+
+    if (q.includes('sinusregel') || q.includes('cosinusregel')) {
+        return `
+            <p><strong>Sinusregel &amp; Cosinusregel</strong> (voor willekeurige driehoeken):</p>
+            <p>• <strong>Sinusregel:</strong> <code>a / sin(α) = b / sin(β) = c / sin(γ)</code></p>
+            <p>• <strong>Cosinusregel:</strong> <code>c² = a² + b² − 2ab · cos(γ)</code></p>`;
+    }
+
+    if (q.includes('stelling')) {
+        return `
+            <p>Hier zijn de belangrijkste <strong>wiskundige stellingen</strong> op een rij:</p>
+            <p>• <strong>Stelling van Pythagoras:</strong> <code>a² + b² = c²</code> (in een rechthoekige driehoek).</p>
+            <p>• <strong>Hoekensom driehoek:</strong> De drie hoeken van elke driehoek zijn samen altijd <code>180°</code>.</p>
+            <p>• <strong>Hoekensom vierhoek:</strong> De vier hoeken van elke vierhoek zijn samen altijd <code>360°</code>.</p>
+            <p>• <strong>Stelling van Thales:</strong> Een driehoek op de middellijn van een cirkel heeft altijd een hoek van <code>90°</code>.</p>
+            <p>• <strong>F- en Z-hoeken:</strong> Bij evenwijdige lijnen zijn F-hoeken gelijk en Z-hoeken gelijk.</p>`;
     }
 
     if (q.includes('abc') || q.includes('discriminant')) {
         return `
-            <p>Met de <strong>abc-formule</strong> los je elke kwadratische vergelijking <code>ax² + bx + c = 0</code> op:</p>
+            <p><strong>De abc-formule</strong> (voor <code>ax² + bx + c = 0</code>):</p>
             <p><strong>Stap 1:</strong> Bereken de discriminant: <code>D = b² − 4ac</code></p>
-            <p><strong>Stap 2:</strong> Bereken de oplossingen:<br>
-            • Als <code>D &gt; 0</code>: <code>x = (−b ± √D) / (2a)</code> (2 oplossingen)<br>
-            • Als <code>D = 0</code>: <code>x = −b / (2a)</code> (1 oplossing)<br>
-            • Als <code>D &lt; 0</code>: geen oplossingen</p>`;
+            <p><strong>Stap 2:</strong><br>
+            • <code>D &gt; 0</code> → 2 oplossingen: <code>x = (−b ± √D) / (2a)</code><br>
+            • <code>D = 0</code> → 1 oplossing: <code>x = −b / (2a)</code><br>
+            • <code>D &lt; 0</code> → geen oplossingen</p>`;
     }
 
     if (q.includes('sin') || q.includes('cos') || q.includes('tan') || q.includes('soscastoa') || q.includes('goniometrie')) {
         return `
-            <p>In een <strong>rechthoekige driehoek</strong> gebruik je het ezelsbruggetje <strong>SOS CASTOA</strong>:</p>
+            <p><strong>Goniometrie (SOS CASTOA)</strong> in een rechthoekige driehoek:</p>
             <p>• <strong>SOS:</strong> <code>sin(hoek) = Overstaande rechthoekszijde / Schuine zijde</code><br>
             • <strong>CAS:</strong> <code>cos(hoek) = Aanliggende rechthoekszijde / Schuine zijde</code><br>
             • <strong>TOA:</strong> <code>tan(hoek) = Overstaande rechthoekszijde / Aanliggende rechthoekszijde</code></p>`;
     }
 
+    if (q.includes('macht') || q.includes('machten')) {
+        return `
+            <p><strong>Rekenregels voor machten:</strong></p>
+            <p>• <strong>Vermenigvuldigen:</strong> <code>aᵖ · aᵠ = aᵖ⁺ᵠ</code> (exponenten optellen)<br>
+            • <strong>Delen:</strong> <code>aᵖ / aᵠ = aᵖ⁻ᵠ</code> (exponenten aftrekken)<br>
+            • <strong>Macht van een macht:</strong> <code>(aᵖ)ᵠ = aᵖ·ᵠ</code> (exponenten vermenigvuldigen)<br>
+            • <strong>Macht 0:</strong> <code>a⁰ = 1</code> (voor <code>a ≠ 0</code>)</p>`;
+    }
+
+    if (q.includes('formule') || q.includes('oppervlakte') || q.includes('omtrek') || q.includes('inhoud') || q.includes('cirkel') || q.includes('driehoek')) {
+        return `
+            <p>Hier zijn de belangrijkste <strong>wiskundeformules</strong> overzichtelijk bij elkaar:</p>
+            <p>• <strong>Lineaire formule:</strong> <code>y = ax + b</code> (<code>a</code> = hellingsgetal/richtingscoëfficiënt, <code>b</code> = startgetal)<br>
+            • <strong>Kwadratische formule:</strong> <code>y = ax² + bx + c</code> (parabool)<br>
+            • <strong>Oppervlakte driehoek:</strong> <code>0,5 × zijde × bijbehorende hoogte</code><br>
+            • <strong>Oppervlakte parallellogram:</strong> <code>zijde × bijbehorende hoogte</code><br>
+            • <strong>Cirkel:</strong> <code>Omtrek = 2 · π · r</code> en <code>Oppervlakte = π · r²</code><br>
+            • <strong>Inhoud balk / cilinder:</strong> <code>oppervlakte grondvlak × hoogte</code><br>
+            • <strong>Inhoud piramide / kegel:</strong> <code>1/3 × oppervlakte grondvlak × hoogte</code><br>
+            • <strong>Snelheid:</strong> <code>afstand = snelheid × tijd</code></p>`;
+    }
+
     if (q.includes('afgeleide') || q.includes('differenti')) {
         return `
-            <p>Bij <strong>differentiëren</strong> (de afgeleide <code>f'(x)</code> bepalen) gebruik je de machtsregel:</p>
-            <p>Als <code>f(x) = a · xⁿ</code>, dan is <code>f'(x) = a · n · xⁿ⁻¹</code>. Een los getal (constante) wordt <code>0</code>.</p>
-            <p><strong>Voorbeeld:</strong> Bij <code>f(x) = 3x² + 5x − 7</code> is <code>f'(x) = 6x + 5</code>.</p>`;
+            <p><strong>Differentiëren (afgeleide bepalen):</strong></p>
+            <p>Bij <code>f(x) = a · xⁿ</code> geldt: <code>f'(x) = a · n · xⁿ⁻¹</code>. Een los getal wordt <code>0</code>.</p>
+            <p><strong>Voorbeeld:</strong> Bij <code>f(x) = 4x³ + 5x − 9</code> is <code>f'(x) = 12x² + 5</code>.</p>`;
     }
 
     if (q.includes('integraal') || q.includes('integreren') || q.includes('primitieve')) {
         return `
-            <p>Bij <strong>integreren / primitiveren</strong> (<code>F(x)</code> zoeken) doe je het omgekeerde van differentiëren:</p>
+            <p><strong>Integreren / Primitiveren:</strong></p>
             <p>De primitieve van <code>f(x) = xⁿ</code> is <code>F(x) = (1 / (n + 1)) · xⁿ⁺¹ + C</code> (voor <code>n ≠ −1</code>).</p>`;
     }
 
-    if (q.includes('oppervlakte') || q.includes('omtrek') || q.includes('inhoud') || q.includes('cirkel') || q.includes('driehoek')) {
-        return `
-            <p>Hier zijn de belangrijkste <strong>meetkunde-formules</strong> op een rij:</p>
-            <p>• <strong>Driehoek:</strong> <code>Oppervlakte = 0,5 × zijde × bijbehorende hoogte</code><br>
-            • <strong>Parallellogram:</strong> <code>Oppervlakte = zijde × bijbehorende hoogte</code><br>
-            • <strong>Cirkel:</strong> <code>Omtrek = 2 · π · r</code> en <code>Oppervlakte = π · r²</code><br>
-            • <strong>Balk / Cilinder:</strong> <code>Inhoud = oppervlakte grondvlak × hoogte</code></p>`;
-    }
-
     return `
-        <p>Goede wiskundevraag! Met dit <strong>3-stappenplan</strong> los je hem direct op:</p>
-        <p><strong>1. Noteer wat gegeven is:</strong> Schrijf alle getallen, variabelen, hoeken of formules uit de opgave overzichtelijk onder elkaar.</p>
-        <p><strong>2. Kies de juiste oplosmethode:</strong><br>
-        • Vergelijking oplossen → <em>balansmethode</em> of <em>abc-formule</em><br>
-        • Rechthoekige driehoek → <em>Pythagoras (a² + b² = c²)</em> of <em>SOS CASTOA</em><br>
-        • Procenten → <em>groeifactor</em> of <em>verhoudingstabel</em></p>
-        <p><strong>3. Reken uit &amp; controleer:</strong> Vul je gevonden antwoord terug in de oorspronkelijke som om te checken of het klopt. Typ gerust je exacte som (bijv. <code>2x^2 - 5x - 3 = 0</code> of <code>3/4 + 2/5</code>), dan reken ik hem direct voor je uit!</p>`;
+        <p>Ik help je graag met deze wiskundevraag! Typ gerust je directe som of opdracht (bijvoorbeeld <code>144 gedeeld door 12</code>, <code>3 tot de macht 4</code>, <code>2x + 7 = 19</code> of <code>x^2 - 5x + 6 = 0</code>), dan reken ik hem direct stap voor stap voor je uit.</p>
+        <p>Je kunt ook vragen naar een specifieke <strong>stelling</strong> (zoals <em>Pythagoras</em> of <em>Thales</em>) of <strong>formule</strong> (zoals <em>oppervlakte</em>, <em>inhoud</em>, <em>lineair</em> of <em>abc-formule</em>).</p>`;
 }
 
 // =====================================================================
