@@ -7,11 +7,47 @@ window.addEventListener('error', (e) => {
 // 1. LANDINGSPAGINA & HOOFDNAVIGATIE
 // =====================================================================
 let currentView = 'dashboard';
+let viewHistory = [];
 let userXP = 120;
 let studyStreak = 2;
 let totalGamePoints = 0.0;
 let subwayBestCoins = 0;
 const TARGET_POINTS_FOR_SUBWAY = 10.0;
+
+function updateBackButtonUI() {
+    const backBtn = document.getElementById('globalBackBtn');
+    if (!backBtn) return;
+
+    const inSubway = !document.getElementById('subway-game-wrapper')?.classList.contains('hidden');
+    const inActiveChapter = currentView === 'gamen' && !document.getElementById('game-play-screen')?.classList.contains('hidden');
+
+    if (viewHistory.length > 0 || inSubway || inActiveChapter) {
+        backBtn.classList.remove('hidden');
+        backBtn.classList.add('inline-flex');
+    } else {
+        backBtn.classList.add('hidden');
+        backBtn.classList.remove('inline-flex');
+    }
+}
+
+function goBack() {
+    const subwayVisible = !document.getElementById('subway-game-wrapper')?.classList.contains('hidden');
+    if (subwayVisible) {
+        returnToMathAfterSubway();
+        updateBackButtonUI();
+        return;
+    }
+
+    const playScreenVisible = !document.getElementById('game-play-screen')?.classList.contains('hidden');
+    if (currentView === 'gamen' && playScreenVisible) {
+        openChapterSelection();
+        updateBackButtonUI();
+        return;
+    }
+
+    const previousView = viewHistory.pop() || 'dashboard';
+    navigateTo(previousView, true);
+}
 
 function enterFiowisApp(targetView = 'dashboard') {
     document.getElementById('landingPage').classList.add('hidden');
@@ -32,8 +68,11 @@ function showLandingPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function navigateTo(viewName) {
+function navigateTo(viewName, isGoingBack = false) {
     try {
+        if (!isGoingBack && currentView && currentView !== viewName) {
+            viewHistory.push(currentView);
+        }
         currentView = viewName;
 
         ['dashboard', 'opdrachten', 'tools', '3d', 'gamen', 'pomodoro'].forEach(v => {
@@ -90,6 +129,7 @@ function navigateTo(viewName) {
             stopSubwayRunner();
         }
 
+        updateBackButtonUI();
         window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
         console.warn('Navigatiefout opgevangen:', err);
@@ -1189,6 +1229,7 @@ function openChapterSelection() {
     closeAllToolWidgets();
     document.getElementById('game-play-screen').classList.add('hidden');
     document.getElementById('game-start-screen').classList.remove('hidden');
+    updateBackButtonUI();
 }
 
 function selectGameChapter(chapterKey) {
@@ -1202,6 +1243,7 @@ function selectGameChapter(chapterKey) {
     document.getElementById('game-start-screen').classList.add('hidden');
     document.getElementById('game-play-screen').classList.remove('hidden');
     setGameDifficulty(1);
+    updateBackButtonUI();
 }
 
 function setGameDifficulty(lvl) {
@@ -1890,6 +1932,7 @@ function openSubwayGame() {
     document.getElementById('subway-distance').textContent = '0';
     document.getElementById('subway-gameover-overlay').classList.add('hidden');
     document.getElementById('subway-start-overlay').classList.remove('hidden');
+    updateBackButtonUI();
     setTimeout(renderSubwayScene, 40);
 }
 
@@ -1913,6 +1956,7 @@ function returnToMathAfterSubway() {
     document.getElementById('math-challenge-wrapper').classList.remove('hidden');
     document.getElementById('game-start-screen').classList.add('hidden');
     document.getElementById('game-play-screen').classList.remove('hidden');
+    updateBackButtonUI();
 
     const feedbackEl = document.getElementById('game-last-earned');
     if (feedbackEl) {
@@ -2060,22 +2104,22 @@ function updateSubwayState(dt) {
 
 function triggerSubwayGameOver() {
     stopSubwayRunner();
-    if (subwayCoins > subwayBestCoins) subwayBestCoins = subwayCoins;
     updateWalletAndShopUI();
     document.getElementById('subway-final-coins').textContent = `${subwayCoins} munten`;
     document.getElementById('subway-final-dist').textContent = `${Math.floor(subwayDistance)}m`;
+    document.getElementById('subway-overlay-wallet').textContent = totalCoinWallet;
 
     const retryBtn = document.getElementById('subway-retry-btn');
-    const statusMsg = document.getElementById('subway-restart-status-msg');
     const retryCountEl = document.getElementById('subway-retry-count');
+    const statusMsgEl = document.getElementById('subway-restart-status-msg');
 
     if (subwayRestartsRemaining > 0) {
-        retryBtn.classList.remove('hidden');
-        retryCountEl.textContent = subwayRestartsRemaining;
-        statusMsg.textContent = `Je mag nog ${subwayRestartsRemaining} keer opnieuw starten voordat je weer opdrachten maakt.`;
+        if (retryCountEl) retryCountEl.textContent = subwayRestartsRemaining;
+        if (retryBtn) retryBtn.classList.remove('hidden');
+        if (statusMsgEl) statusMsgEl.textContent = `Je hebt nog ${subwayRestartsRemaining} herstart-poging(en) over.`;
     } else {
-        retryBtn.classList.add('hidden');
-        statusMsg.textContent = "Je herstart-pogingen zijn op! Ga door met opdrachten om opnieuw 10 punten te behalen.";
+        if (retryBtn) retryBtn.classList.add('hidden');
+        if (statusMsgEl) statusMsgEl.textContent = "Je herstart-pogingen zijn op! Maak weer wiskunde-opgaven om opnieuw te kunnen spelen.";
     }
     document.getElementById('subway-gameover-overlay').classList.remove('hidden');
 }
@@ -2087,212 +2131,360 @@ function renderSubwayScene() {
     if (rect.width <= 0 || rect.height <= 0) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
-        canvas.width = Math.round(rect.width * dpr);
-        canvas.height = Math.round(rect.height * dpr);
-    }
+    canvas.width = Math.round(rect.width * dpr);
+    canvas.height = Math.round(rect.height * dpr);
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.save();
     ctx.scale(dpr, dpr);
 
-    const w = rect.width, h = rect.height, horizonY = h * 0.36, vanishX = w * 0.5, focal = 280;
+    const W = rect.width, H = rect.height;
+    const horizonY = H * 0.27;
+    const vanishX = W * 0.5;
+    const roadBottomHalf = W * 0.44;
+    const roadTopHalf = W * 0.095;
 
-    function project(laneOffset, z, yHeight = 0) {
-        const safeZ = Math.max(20, z);
-        const scale = focal / (safeZ + focal);
-        const x = vanishX + (laneOffset * (w * 0.25)) * scale;
-        const groundY = horizonY + (h - horizonY) * scale;
-        return { x, y: groundY - yHeight * scale, scale };
-    }
+    const project = (laneFloat, z) => {
+        const clampedZ = Math.max(-80, Math.min(2000, z));
+        const t = 140 / (clampedZ + 280);
+        const y = horizonY + (H - horizonY) * Math.min(1.22, t * 2.02);
+        const halfRoadAtY = roadTopHalf + (roadBottomHalf - roadTopHalf) * ((y - horizonY) / (H - horizonY));
+        const laneOffset = (laneFloat - 1) * 0.62;
+        return { x: vanishX + laneOffset * halfRoadAtY, y, scale: Math.max(0.12, t * 2.02) };
+    };
 
-    // Lucht
+    // Kleurrijke lucht
     const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
     skyGrad.addColorStop(0, '#1e1b4b');
-    skyGrad.addColorStop(0.5, '#7e22ce');
-    skyGrad.addColorStop(1, '#fb923c');
+    skyGrad.addColorStop(0.55, '#6d28d9');
+    skyGrad.addColorStop(1, '#f43f5e');
     ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, w, horizonY + 4);
+    ctx.fillRect(0, 0, W, horizonY + 4);
 
-    // Baanvloer
-    const trackGrad = ctx.createLinearGradient(0, horizonY, 0, h);
-    trackGrad.addColorStop(0, '#1e1b4b');
-    trackGrad.addColorStop(1, '#090910');
-    ctx.fillStyle = trackGrad;
-    ctx.fillRect(0, horizonY, w, h - horizonY);
+    // Gouden zon
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath(); ctx.arc(vanishX, horizonY - 12, W * 0.06, 0, Math.PI * 2); ctx.fill();
 
-    // 3 Sporen
-    [-1, 0, 1].forEach(laneOffset => {
-        const farLeft = project(laneOffset - 0.38, 1800, 0);
-        const farRight = project(laneOffset + 0.38, 1800, 0);
-        const nearLeft = project(laneOffset - 0.38, 20, 0);
-        const nearRight = project(laneOffset + 0.38, 20, 0);
+    // Grasbermen & Weg
+    ctx.fillStyle = '#065f46';
+    ctx.fillRect(0, horizonY, W, H - horizonY);
 
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+    const roadGrad = ctx.createLinearGradient(0, horizonY, 0, H);
+    roadGrad.addColorStop(0, '#2e294e');
+    roadGrad.addColorStop(1, '#181825');
+    ctx.fillStyle = roadGrad;
+    ctx.beginPath();
+    ctx.moveTo(vanishX - roadTopHalf, horizonY);
+    ctx.lineTo(vanishX + roadTopHalf, horizonY);
+    ctx.lineTo(vanishX + roadBottomHalf, H);
+    ctx.lineTo(vanishX - roadBottomHalf, H);
+    ctx.closePath();
+    ctx.fill();
+
+    // Spoorrails
+    [0, 1, 2].forEach(lane => {
+        const topP = project(lane, 1800), botP = project(lane, -40);
+        const railSpreadBot = roadBottomHalf * 0.14, railSpreadTop = roadTopHalf * 0.14;
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.moveTo(farLeft.x, farLeft.y);
-        ctx.lineTo(farRight.x, farRight.y);
-        ctx.lineTo(nearRight.x, nearRight.y);
-        ctx.lineTo(nearLeft.x, nearLeft.y);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.strokeStyle = 'rgba(167, 139, 250, 0.35)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(farLeft.x, farLeft.y); ctx.lineTo(nearLeft.x, nearLeft.y);
-        ctx.moveTo(farRight.x, farRight.y); ctx.lineTo(nearRight.x, nearRight.y);
+        ctx.moveTo(topP.x - railSpreadTop, topP.y); ctx.lineTo(botP.x - railSpreadBot, botP.y);
+        ctx.moveTo(topP.x + railSpreadTop, topP.y); ctx.lineTo(botP.x + railSpreadBot, botP.y);
         ctx.stroke();
     });
 
-    // Obstakels tekenen (van ver naar dichtbij)
-    const sortedObs = [...subwayObstacles].sort((a, b) => b.z - a.z);
-    sortedObs.forEach(obs => {
-        const laneOffset = obs.lane - 1;
-        const pFront = project(laneOffset, obs.z, 0);
-        const pTop = project(laneOffset, obs.z, obs.type === 'train' ? 95 : obs.type === 'high_barrier' ? 90 : 42);
-        const boxW = (w * 0.21) * pFront.scale;
-        const boxH = pFront.y - pTop.y;
+    // Munten
+    subwayCoinItems.forEach(coin => {
+        if (coin.z < -40 || coin.z > 1800) return;
+        const p = project(coin.lane, coin.z);
+        const r = Math.max(9, 21 * p.scale);
+        const col = coin.color || MATH_COIN_COLORS[0];
+        ctx.fillStyle = col.fill;
+        ctx.beginPath(); ctx.arc(p.x, p.y - r * 1.35, r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = col.stroke; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = col.text;
+        ctx.font = `900 ${Math.max(8, Math.round(r * 0.92))}px "Plus Jakarta Sans", sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(coin.symbol || 'x²', p.x, p.y - r * 1.35);
+    });
+
+    // Obstakels
+    [...subwayObstacles].sort((a, b) => b.z - a.z).forEach(obs => {
+        const front = project(obs.lane, obs.z);
+        const back = project(obs.lane, obs.z + obs.length);
+        const fW = roadBottomHalf * 0.44 * front.scale;
 
         if (obs.type === 'train') {
-            ctx.fillStyle = obs.palette.body;
-            ctx.fillRect(pFront.x - boxW / 2, pTop.y, boxW, boxH);
-            ctx.fillStyle = obs.palette.roof;
-            ctx.fillRect(pFront.x - boxW / 2, pTop.y, boxW, boxH * 0.16);
-            ctx.fillStyle = obs.palette.window;
-            ctx.fillRect(pFront.x - boxW * 0.36, pTop.y + boxH * 0.24, boxW * 0.72, boxH * 0.32);
-            ctx.fillStyle = obs.palette.stripe;
-            ctx.fillRect(pFront.x - boxW / 2, pTop.y + boxH * 0.68, boxW, boxH * 0.12);
+            const pal = obs.palette || TRAIN_PALETTES[0];
+            const fH = 122 * front.scale;
+            const bW = roadBottomHalf * 0.44 * back.scale;
+            const bH = 122 * back.scale;
+
+            ctx.fillStyle = pal.roof;
+            ctx.beginPath();
+            ctx.moveTo(back.x - bW / 2, back.y - bH);
+            ctx.lineTo(back.x + bW / 2, back.y - bH);
+            ctx.lineTo(front.x + fW / 2, front.y - fH);
+            ctx.lineTo(front.x - fW / 2, front.y - fH);
+            ctx.closePath(); ctx.fill();
+
+            ctx.fillStyle = pal.body;
+            ctx.fillRect(front.x - fW / 2, front.y - fH, fW, fH);
+            ctx.fillStyle = pal.window;
+            ctx.fillRect(front.x - fW * 0.36, front.y - fH * 0.84, fW * 0.72, fH * 0.36);
         } else if (obs.type === 'barrier') {
-            ctx.fillStyle = '#f43f5e';
-            ctx.fillRect(pFront.x - boxW / 2, pTop.y, boxW, boxH);
-            ctx.fillStyle = '#fef08a';
-            ctx.fillRect(pFront.x - boxW / 2, pTop.y + boxH * 0.25, boxW, boxH * 0.25);
-        } else {
-            // Hoge balk waar je onderdoor moet bukken
-            const barBottom = project(laneOffset, obs.z, 46);
-            ctx.fillStyle = '#38bdf8';
-            ctx.fillRect(pFront.x - boxW / 2, pTop.y, boxW, barBottom.y - pTop.y);
-            ctx.fillStyle = '#94a3b8';
-            ctx.fillRect(pFront.x - boxW / 2, pTop.y, boxW * 0.1, pFront.y - pTop.y);
-            ctx.fillRect(pFront.x + boxW * 0.4, pTop.y, boxW * 0.1, pFront.y - pTop.y);
+            const bH = 38 * front.scale;
+            ctx.fillStyle = '#f97316';
+            ctx.fillRect(front.x - fW * 0.46, front.y - bH, fW * 0.92, bH * 0.65);
+        } else if (obs.type === 'high_barrier') {
+            const postH = 98 * front.scale;
+            ctx.fillStyle = '#0ea5e9';
+            ctx.fillRect(front.x - fW * 0.48, front.y - postH, fW * 0.14, postH);
+            ctx.fillRect(front.x + fW * 0.34, front.y - postH, fW * 0.14, postH);
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(front.x - fW * 0.48, front.y - postH, fW * 0.96, postH * 0.34);
         }
     });
 
-    // Munten tekenen
-    subwayCoinItems.forEach(coin => {
-        const p = project(coin.lane - 1, coin.z, 34);
-        const r = Math.max(8, 22 * p.scale);
-        ctx.fillStyle = coin.color.fill;
-        ctx.strokeStyle = coin.color.stroke;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = coin.color.text;
-        ctx.font = `bold ${Math.max(8, Math.round(r * 0.85))}px Inter, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(coin.symbol, p.x, p.y);
-    });
-
-    // Speler (Poppetje met geselecteerde outfit)
-    const activeSkin = CHARACTER_SKINS.find(s => s.id === equippedSkinId) || CHARACTER_SKINS[0];
-    const playerBase = project(subwayVisualLane - 1, 140, subwayPlayerY);
-    const pScale = playerBase.scale;
+    // Speler
+    const skin = CHARACTER_SKINS.find(s => s.id === equippedSkinId) || CHARACTER_SKINS[0];
+    const p = project(subwayVisualLane, 140);
+    const jumpOffset = subwayPlayerY * 1.45;
     const isDucking = subwayDuckTimer > 0;
-    const bodyH = (isDucking ? 36 : 68) * pScale;
-    const bodyW = 34 * pScale;
+    const charH = (isDucking ? 46 : 86) * p.scale;
+    const charW = 36 * p.scale;
+    const baseY = p.y - jumpOffset;
 
-    if (activeSkin.aura) {
-        ctx.fillStyle = 'rgba(34, 211, 238, 0.25)';
-        ctx.beginPath();
-        ctx.arc(playerBase.x, playerBase.y - bodyH / 2, bodyW * 1.15, 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    // Lichaam
-    ctx.fillStyle = activeSkin.jacket;
-    ctx.fillRect(playerBase.x - bodyW / 2, playerBase.y - bodyH, bodyW, bodyH * 0.65);
-
-    // Hoofd + Pet/Kroon
-    const headR = 13 * pScale;
-    const headY = playerBase.y - bodyH - headR * 0.6;
-    ctx.fillStyle = '#fde68a';
-    ctx.beginPath();
-    ctx.arc(playerBase.x, headY, headR, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = activeSkin.hat;
-    ctx.fillRect(playerBase.x - headR, headY - headR * 1.1, headR * 2, headR * 0.55);
-
-    if (activeSkin.crown) {
-        ctx.fillStyle = '#facc15';
-        ctx.beginPath();
-        ctx.moveTo(playerBase.x - headR * 0.8, headY - headR * 1.1);
-        ctx.lineTo(playerBase.x - headR * 0.4, headY - headR * 1.7);
-        ctx.lineTo(playerBase.x, headY - headR * 1.25);
-        ctx.lineTo(playerBase.x + headR * 0.4, headY - headR * 1.7);
-        ctx.lineTo(playerBase.x + headR * 0.8, headY - headR * 1.1);
-        ctx.closePath();
-        ctx.fill();
-    }
-
-    ctx.restore();
+    ctx.fillStyle = skin.jacket;
+    ctx.fillRect(p.x - charW * 0.38, baseY - charH * 0.72, charW * 0.76, charH * 0.46);
+    ctx.fillStyle = '#fcd34d';
+    ctx.beginPath(); ctx.arc(p.x, baseY - charH * 0.85, charW * 0.32, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = skin.hat;
+    ctx.fillRect(p.x - charW * 0.34, baseY - charH * 0.96, charW * 0.68, charH * 0.11);
 }
 
 // =====================================================================
-// 7. POMODORO FOCUS TIMER
+// 7. POMODORO TIMER
 // =====================================================================
-let pomoSecondsLeft = 25 * 60;
-let pomoTimerInterval = null;
-let pomoIsRunning = false;
+let pomoSeconds = 25 * 60;
+let pomoInterval = null;
+let pomoRunning = false;
 
-function formatTime(sec) {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+function updatePomodoroDisplay() {
+    const mins = Math.floor(pomoSeconds / 60).toString().padStart(2, '0');
+    const secs = (pomoSeconds % 60).toString().padStart(2, '0');
+    const disp = document.getElementById('pomodoroDisplay');
+    if (disp) disp.textContent = `${mins}:${secs}`;
 }
 
 function togglePomodoro() {
     const btn = document.getElementById('pomoStartBtn');
-    if (pomoIsRunning) {
-        clearInterval(pomoTimerInterval);
-        pomoIsRunning = false;
+    if (pomoRunning) {
+        clearInterval(pomoInterval);
+        pomoRunning = false;
         btn.textContent = 'Hervat Timer';
     } else {
-        pomoIsRunning = true;
+        pomoRunning = true;
         btn.textContent = 'Pauzeer Timer';
-        pomoTimerInterval = setInterval(() => {
-            if (pomoSecondsLeft > 0) {
-                pomoSecondsLeft--;
-                document.getElementById('pomodoroDisplay').textContent = formatTime(pomoSecondsLeft);
+        pomoInterval = setInterval(() => {
+            if (pomoSeconds > 0) {
+                pomoSeconds--;
+                updatePomodoroDisplay();
             } else {
-                clearInterval(pomoTimerInterval);
-                pomoIsRunning = false;
+                clearInterval(pomoInterval);
+                pomoRunning = false;
                 btn.textContent = 'Start Timer';
                 studyStreak++;
                 addXP(50);
                 updateStreakUI();
-                showModal('Focus-sessie voltooid! 🎉', `Geweldig gedaan! Je studie-streak staat nu op ${studyStreak} dagen (+50 XP).`, 'fa-solid fa-fire');
+                showModal('Pomodoro Voltooid! 🎉', `Geweldig gedaan! Je studiesessie is afgerond (+50 XP). Je studie-streak staat nu op ${studyStreak} dagen!`, 'fa-solid fa-fire');
             }
         }, 1000);
     }
 }
 
 function resetPomodoro() {
-    clearInterval(pomoTimerInterval);
-    pomoIsRunning = false;
-    pomoSecondsLeft = 25 * 60;
-    document.getElementById('pomodoroDisplay').textContent = formatTime(pomoSecondsLeft);
-    document.getElementById('pomoStartBtn').textContent = 'Start Timer';
+    clearInterval(pomoInterval);
+    pomoRunning = false;
+    pomoSeconds = 25 * 60;
+    updatePomodoroDisplay();
+    const btn = document.getElementById('pomoStartBtn');
+    if (btn) btn.textContent = 'Start Timer';
 }
 
 // =====================================================================
-// 8. AI WISKUNDE TUTOR CHAT
+// 8. EASTER EGG: VERBORGEN KUIKENTJE & BONUSOPGAVEN
+// =====================================================================
+const CHICK_BONUS_QUESTIONS = [
+    {
+        id: 'h1-hoeken-driehoek',
+        paragraph: '§ 1.2 Hoeken in driehoeken',
+        type: 'number',
+        unit: '°',
+        question: 'In driehoek ABC is ∠A = 42° en ∠B = 73°. Hoe groot is ∠C (in graden)?',
+        answer: 65,
+        explanation: 'De drie hoeken van een driehoek zijn samen altijd 180°. Dus ∠C = 180° − 42° − 73° = 65°.',
+        svg: `<svg viewBox="0 0 260 110" class="w-full max-w-[230px] h-24">
+                <polygon points="30,92 225,92 145,20" fill="rgba(124,93,250,0.18)" stroke="#a594ff" stroke-width="2.5"/>
+                <text x="52" y="84" font-size="11" font-weight="bold" fill="#38bdf8">42°</text>
+                <text x="180" y="84" font-size="11" font-weight="bold" fill="#38bdf8">73°</text>
+                <text x="136" y="42" font-size="12" font-weight="bold" fill="#fbbf24">?</text>
+              </svg>`
+    },
+    {
+        id: 'h1-vierhoeken',
+        paragraph: '§ 1.1 Vlakke figuren',
+        type: 'choice',
+        question: 'Welke vlakke figuur heeft vier even lange zijden én vier rechte hoeken?',
+        options: ['Vierkant', 'Ruit', 'Parallellogram', 'Trapezium'],
+        answer: 'Vierkant',
+        explanation: 'Een ruit heeft vier gelijke zijden, maar alleen een vierkant heeft daarnaast ook vier rechte hoeken van 90°.',
+        svg: `<svg viewBox="0 0 220 100" class="w-full max-w-[200px] h-24">
+                <rect x="70" y="15" width="70" height="70" fill="rgba(56,189,248,0.15)" stroke="#38bdf8" stroke-width="2.5"/>
+                <text x="105" y="54" text-anchor="middle" font-size="12" font-weight="bold" fill="#e2e8f0">90°</text>
+              </svg>`
+    },
+    {
+        id: 'h1-hoeken-vierhoek',
+        paragraph: '§ 1.6 Hoeken in vierhoeken',
+        type: 'number',
+        unit: '°',
+        question: 'In vierhoek PQRS zijn drie hoeken bekend: ∠P = 95°, ∠Q = 85° en ∠R = 110°. Bereken ∠S.',
+        answer: 70,
+        explanation: 'De hoekensom van elke vierhoek is 360°. Dus ∠S = 360° − (95° + 85° + 110°) = 360° − 290° = 70°.',
+        svg: `<svg viewBox="0 0 240 100" class="w-full max-w-[210px] h-24">
+                <polygon points="40,85 200,85 180,20 65,25" fill="rgba(250,204,21,0.12)" stroke="#facc15" stroke-width="2.5"/>
+                <text x="115" y="56" text-anchor="middle" font-size="11" font-weight="bold" fill="#fde047">Som = 360°</text>
+              </svg>`
+    }
+];
+
+let piepCounter = 0;
+let secretChampionUnlocked = false;
+let currentChickQuestion = null;
+let currentChickAttemptCount = 0;
+let completedChickQuestionIds = new Set();
+
+function randomizeChickPosition() {
+    const btn = document.getElementById('secretChickBtn');
+    if (!btn) return;
+    const positions = ['-top-4 right-4', '-top-4 left-6', '-bottom-4 right-8'];
+    btn.classList.remove('-top-4', 'right-4', 'left-6', '-bottom-4', 'right-8');
+    const chosen = positions[Math.floor(Math.random() * positions.length)].split(' ');
+    btn.classList.add(...chosen);
+}
+
+function triggerSecretChick(event) {
+    if (event) event.stopPropagation();
+    const overlay = document.getElementById('chickJumpOverlay');
+    const sprite = document.getElementById('chickJumpSprite');
+    if (overlay && sprite) {
+        overlay.classList.remove('hidden');
+        sprite.classList.remove('animate-chick-jump');
+        void sprite.offsetWidth;
+        sprite.classList.add('animate-chick-jump');
+        setTimeout(() => {
+            overlay.classList.add('hidden');
+            openChickBonusModal();
+        }, 620);
+    } else {
+        openChickBonusModal();
+    }
+}
+
+function handlePiepBadgeClick() {
+    if (piepCounter > 0) openChickBonusModal();
+    else showModal('Geheime PIEP-teller 🐥', 'Zoek het verstopte kuikentje op het Dashboard! Als je het vindt en een geheime bonusopgave goed oplost, stijgt je PIEP-teller.', 'fa-solid fa-egg');
+}
+
+function openChickBonusModal() {
+    document.getElementById('chickBonusModal').classList.remove('hidden');
+    if (!currentChickQuestion) loadRandomChickQuestion();
+}
+
+function closeChickBonusModal() {
+    document.getElementById('chickBonusModal').classList.add('hidden');
+}
+
+function loadRandomChickQuestion() {
+    const pool = CHICK_BONUS_QUESTIONS.filter(q => !currentChickQuestion || q.id !== currentChickQuestion.id);
+    currentChickQuestion = pool[Math.floor(Math.random() * pool.length)];
+    currentChickAttemptCount = 0;
+
+    document.getElementById('bonusParagraphBadge').textContent = currentChickQuestion.paragraph;
+    document.getElementById('bonusIllustrationContainer').innerHTML = currentChickQuestion.svg;
+    document.getElementById('bonusQuestionText').textContent = currentChickQuestion.question;
+    document.getElementById('bonusFeedbackBox').classList.add('hidden');
+
+    const answerArea = document.getElementById('bonusAnswerArea');
+    if (currentChickQuestion.type === 'number') {
+        answerArea.innerHTML = `
+            <div class="flex items-center space-x-2">
+                <input type="number" id="chickBonusNumericInput" placeholder="Typ je antwoord..." onkeydown="if(event.key==='Enter') checkChickBonusAnswer()" class="flex-1 px-4 py-2.5 bg-black/60 border border-white/20 rounded-xl text-sm font-bold text-white focus:outline-none focus:border-fiowis-primary">
+                <span class="px-3 py-2.5 bg-white/10 rounded-xl text-sm font-bold text-gray-300">${currentChickQuestion.unit || ''}</span>
+            </div>`;
+    } else {
+        answerArea.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2" id="chickChoiceGrid">
+            ${currentChickQuestion.options.map(opt => `
+                <button type="button" onclick="selectChickChoice(this, '${opt}')" class="chick-choice-btn text-left px-3.5 py-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-fiowis-primary/20 text-xs sm:text-sm font-semibold text-white transition cursor-pointer">
+                    ${opt}
+                </button>`).join('')}
+        </div><input type="hidden" id="chickBonusSelectedChoice" value="">`;
+    }
+}
+
+function selectChickChoice(btn, val) {
+    document.querySelectorAll('.chick-choice-btn').forEach(b => b.classList.remove('border-fiowis-primary', 'bg-fiowis-primary/30'));
+    btn.classList.add('border-fiowis-primary', 'bg-fiowis-primary/30');
+    document.getElementById('chickBonusSelectedChoice').value = val;
+}
+
+function checkChickBonusAnswer() {
+    if (!currentChickQuestion) return;
+    let userVal = null;
+    if (currentChickQuestion.type === 'number') {
+        const raw = document.getElementById('chickBonusNumericInput')?.value.trim();
+        if (!raw) return;
+        userVal = parseFloat(raw.replace(',', '.'));
+    } else {
+        userVal = document.getElementById('chickBonusSelectedChoice')?.value;
+        if (!userVal) return;
+    }
+
+    currentChickAttemptCount++;
+    const isCorrect = currentChickQuestion.type === 'number'
+        ? Math.abs(userVal - currentChickQuestion.answer) < 0.01
+        : userVal === currentChickQuestion.answer;
+
+    const fb = document.getElementById('bonusFeedbackBox');
+    fb.classList.remove('hidden', 'bg-emerald-500/15', 'border-emerald-500/40', 'bg-rose-500/15', 'border-rose-500/40');
+
+    if (isCorrect) {
+        fb.classList.add('bg-emerald-500/15', 'border-emerald-500/40', 'text-emerald-200');
+        let msg = `<strong>🎉 Goed gedaan!</strong> ${currentChickQuestion.explanation}`;
+        if (currentChickAttemptCount === 1 && !completedChickQuestionIds.has(currentChickQuestion.id)) {
+            completedChickQuestionIds.add(currentChickQuestion.id);
+            piepCounter++;
+            addXP(25);
+            document.getElementById('piepCountText').textContent = piepCounter;
+            msg += `<br><span class="text-amber-300 font-bold">🐥 +1 PIEP-punt &amp; +25 XP verdiend!</span>`;
+            if (!secretChampionUnlocked) {
+                secretChampionUnlocked = true;
+                document.getElementById('secretChampionRewardBox').classList.remove('hidden');
+                const hdrBadge = document.getElementById('secretTitleHeaderBadge');
+                hdrBadge.classList.remove('hidden');
+                hdrBadge.classList.add('flex');
+            }
+        }
+        fb.innerHTML = msg;
+    } else {
+        fb.classList.add('bg-rose-500/15', 'border-rose-500/40', 'text-rose-200');
+        fb.innerHTML = `<strong>❌ Nog niet helemaal goed.</strong> Probeer het nog eens!`;
+    }
+}
+
+// =====================================================================
+// 9. AI WISKUNDE TUTOR CHATBOT
 // =====================================================================
 function openTutorModal() {
     document.getElementById('tutor-modal').classList.remove('hidden');
@@ -2303,914 +2495,143 @@ function closeTutorModal() {
     document.getElementById('tutor-modal').classList.add('hidden');
 }
 
-function clearTutorChat() {
-    const box = document.getElementById('tutor-messages');
-    if (!box) return;
-    box.innerHTML = `
-        <div class="flex items-start gap-3 max-w-2xl">
-            <div class="w-8 h-8 rounded-xl bg-fiowis-primary/20 border border-fiowis-primary/40 flex items-center justify-center text-indigo-300 text-xs shrink-0 mt-1">
-                <i class="fa-solid fa-wand-magic-sparkles"></i>
-            </div>
-            <div class="bg-white/5 border border-white/10 rounded-2xl rounded-tl-none p-4 text-sm text-gray-200 leading-relaxed">
-                Gesprek gewist! Stel gerust een nieuwe wiskunde- of rekenvraag.
-            </div>
-        </div>`;
-}
-
 function handleQuickAsk(e) {
-    e.preventDefault();
+    if (e) e.preventDefault();
     const input = document.getElementById('dashboard-quick-input');
-    const q = (input?.value || '').trim();
-    if (!q) { openTutorModal(); return; }
+    const question = input?.value.trim();
+    if (!question) { openTutorModal(); return; }
     input.value = '';
     openTutorModal();
-    sendSuggestedQuestion(q);
+    sendSuggestedQuestion(question);
 }
 
 function sendSuggestedQuestion(text) {
-    appendChatBubble('user', text);
-    setTimeout(() => {
-        const reply = generateSmartMathTutorReply(text);
-        appendChatBubble('ai', reply);
-    }, 280);
-}
-
-function handleTutorSubmit(e) {
-    e.preventDefault();
     const input = document.getElementById('tutor-input');
-    const text = (input?.value || '').trim();
-    if (!text) return;
-    input.value = '';
-    sendSuggestedQuestion(text);
+    if (input) { input.value = text; handleTutorSubmit(); }
 }
 
-function appendChatBubble(sender, htmlText) {
-    const box = document.getElementById('tutor-messages');
-    if (!box) return;
-
-    const wrap = document.createElement('div');
-    if (sender === 'user') {
-        wrap.className = "flex justify-end";
-        wrap.innerHTML = `<div class="bg-fiowis-primary text-white rounded-2xl rounded-tr-none px-4 py-3 text-sm max-w-xl shadow-lg">${htmlText}</div>`;
-    } else {
-        wrap.className = "flex items-start gap-3 max-w-2xl";
-        wrap.innerHTML = `
-            <div class="w-8 h-8 rounded-xl bg-fiowis-primary/20 border border-fiowis-primary/40 flex items-center justify-center text-indigo-300 text-xs shrink-0 mt-1">
-                <i class="fa-solid fa-robot"></i>
-            </div>
-            <div class="bg-white/5 border border-white/10 rounded-2xl rounded-tl-none p-4 text-sm text-gray-200 leading-relaxed space-y-2">${htmlText}</div>`;
-    }
-    box.appendChild(wrap);
-    box.scrollTop = box.scrollHeight;
-}
-
-// Hulpfuncties voor de Fiowis Wiskunde Tutor
-function tutorFmt(num) {
-    if (!isFinite(num)) return String(num);
-    if (Math.abs(num) < 1e-12) return "0";
-    const rounded = Number(num.toFixed(6));
-    return String(rounded).replace('.', ',');
-}
-
-function tutorGcd(a, b) {
-    a = Math.abs(Math.round(a));
-    b = Math.abs(Math.round(b));
-    while (b !== 0) { const t = b; b = a % b; a = t; }
-    return a || 1;
-}
-
-function tutorSimplifyFrac(num, den) {
-    if (den === 0) return "ongedefinieerd (delen door 0 kan niet)";
-    if (num === 0) return "0";
-    const sign = (num < 0) !== (den < 0) ? -1 : 1;
-    const g = tutorGcd(num, den);
-    const n = (Math.abs(num) / g) * sign;
-    const d = Math.abs(den) / g;
-    return d === 1 ? `${n}` : `${n}/${d}`;
-}
-
-function normalizeDutchMathToSymbols(text) {
-    return String(text)
-        .toLowerCase()
-        .replace(/,/g, '.')
-        .replace(/×/g, '*')
-        .replace(/·/g, '*')
-        .replace(/÷/g, '/')
-        .replace(/−/g, '-')
-        .replace(/²/g, '^2')
-        .replace(/³/g, '^3')
-        .replace(/⁴/g, '^4')
-        .replace(/⁵/g, '^5')
-        .replace(/\bgedeeld\s+door\b/g, '/')
-        .replace(/\bdelen\s+door\b/g, '/')
-        .replace(/\bkeer\b/g, '*')
-        .replace(/\bmaal\b/g, '*')
-        .replace(/\bplus\b/g, '+')
-        .replace(/\bmin\b/g, '-')
-        .replace(/\btot\s+de\s+macht\b/g, '^')
-        .replace(/\btot\s+de\b/g, '^')
-        .replace(/\bin\s+het\s+kwadraat\b/g, '^2')
-        .replace(/\bkwadraat\s+(?:van|uit)\s+(-?\d+(?:\.\d+)?)/g, '($1)^2')
-        .replace(/\bderdemachtswortel\s+(?:van|uit)\s+(-?\d+(?:\.\d+)?)/g, 'cbrt($1)')
-        .replace(/\bwortel\s+(?:van|uit)\s+(-?\d+(?:\.\d+)?)/g, 'sqrt($1)');
-}
-
-function tutorEvalSafe(expr) {
-    try {
-        let s = normalizeDutchMathToSymbols(expr)
-            .replace(/π/g, 'Math.PI')
-            .replace(/\bpi\b/g, 'Math.PI')
-            .replace(/√\s*\(([^)]+)\)/g, 'Math.sqrt($1)')
-            .replace(/√\s*(\d+(?:\.\d+)?)/g, 'Math.sqrt($1)')
-            .replace(/\^/g, '**')
-            .replace(/(\d+(?:\.\d+)?)\s*\(/g, '$1*(')
-            .replace(/\)\s*(\d+(?:\.\d+)?)/g, ')*$1')
-            .replace(/\)\s*\(/g, ')*(')
-            .replace(/\bsin\s*\(([^)]+)\)/g, 'Math.sin(($1)*Math.PI/180)')
-            .replace(/\bcos\s*\(([^)]+)\)/g, 'Math.cos(($1)*Math.PI/180)')
-            .replace(/\btan\s*\(([^)]+)\)/g, 'Math.tan(($1)*Math.PI/180)')
-            .replace(/\b(sqrt|cbrt|abs|log|ln)\b/g, (m) => m === 'ln' ? 'Math.log' : `Math.${m}`);
-
-        if (!/^[0-9+\-*/().\sMathPIsqrtcbrtabslog]+$/.test(s)) return null;
-        const val = Function(`"use strict"; return (${s});`)();
-        return (typeof val === 'number' && isFinite(val)) ? val : null;
-    } catch (_) {
-        return null;
-    }
-}
-
-function isMathematicalQuestion(text) {
-    const q = text.toLowerCase().trim();
-    if (!q) return false;
-
-    const mathKeywords = [
-        'wiskunde', 'rekenen', 'rekensom', 'som', 'sommen', 'bereken', 'reken uit',
-        'los op', 'oplossen', 'herleid', 'herleiden', 'vereenvoudig', 'ontbind', 'factoriseer',
-        'vergelijking', 'formule', 'formules', 'balansmethode', 'stelling', 'stellingen',
-        'abc-formule', 'abc formule', 'discriminant', 'kwadratisch', 'kwadraat', 'wortel',
-        'macht', 'machten', 'tot de macht', 'exponent', 'logaritme', 'wetenschappelijke notatie',
-        'breuk', 'breuken', 'teller', 'noemer', 'procent', 'percentage', 'korting',
-        'toename', 'afname', 'btw', 'groeifactor', 'verhouding', 'verhoudingstabel',
-        'pythagoras', 'thales', 'driehoek', 'vierhoek', 'vierkant', 'rechthoek', 'parallellogram',
-        'ruit', 'trapezium', 'cirkel', 'straal', 'diameter', 'omtrek', 'oppervlakte',
-        'inhoud', 'volume', 'kubus', 'balk', 'cilinder', 'bol', 'kegel', 'piramide',
-        'prisma', 'hoek', 'hoeken', 'hoekensom', 'graden', 'bissectrice', 'middelloodlijn',
-        'hoogtelijn', 'symmetrie', 'symmetrieas', 'coördinaat', 'coördinaten', 'assenstelsel',
-        'grafiek', 'parabool', 'hyperbool', 'lineair', 'hellingsgetal', 'richtingscoëfficiënt',
-        'snijpunt', 'nulpunt', 'top', 'asymptoot', 'sinus', 'cosinus', 'tangens',
-        'sin', 'cos', 'tan', 'goniometrie', 'soscastoa', 'radialen', 'sinusregel', 'cosinusregel',
-        'statistiek', 'gemiddelde', 'mediaan', 'modus', 'spreidingsbreedte', 'kwartiel',
-        'boxplot', 'cirkeldiagram', 'sectorhoek', 'frequentie', 'kans', 'kansrekening',
-        'combinatie', 'permutatie', 'faculteit', 'afgeleide', 'differentiëren', 'integraal',
-        'integreren', 'primitieve', 'limiet', 'vector', 'matrix', 'priemgetal', 'priemgetallen',
-        'ggd', 'kgv', 'deelbaar', 'rest', 'verschil', 'product', 'quotiënt',
-        'optellen', 'aftrekken', 'vermenigvuldigen', 'delen', 'gedeeld door', 'keer', 'maal',
-        'plus', 'min', 'snelheid', 'afstand', 'tijd', 'x', 'y', 'f(x)', 'g(x)',
-        'π', 'pi', '√', '²', '³', '∠', '△', '∫', '∑', '∞', '±', '≈', '≠', '≤', '≥',
-        'cm²', 'cm³', 'm²', 'm³', 'hectare', 'ha', 'km/u', 'm/s', 'liter'
-    ];
-
-    for (const kw of mathKeywords) {
-        if (kw.length <= 3 && /^[a-z]+$/.test(kw)) {
-            const re = new RegExp(`\\b${kw}\\b`, 'i');
-            if (re.test(q)) return true;
-        } else if (q.includes(kw)) {
-            return true;
-        }
-    }
-
-    if (/\d\s*[+\-*/×÷^=<>%:]\s*\d/.test(q)) return true;
-    if (/\d+\s*[a-z]\b/.test(q)) return true;
-    if (/[a-z]\s*\^\s*\d+/.test(q)) return true;
-
-    return false;
-}
-
-function generateSmartMathTutorReply(question) {
-    const NON_MATH_REPLY = "Sorry hier kan ik je niet bij helpen. Kon gerust terug als je een wiskunde vraag hebt! Ik sta klaar om te helpen!";
-
-    if (!isMathematicalQuestion(question)) {
-        return NON_MATH_REPLY;
-    }
-
-    const raw = question.trim();
-    const q = raw.toLowerCase();
-    const norm = normalizeDutchMathToSymbols(q);
-
-    // -----------------------------------------------------------------
-    // 1. MACHTSREKENVRAGEN MET LETTERS (bijv. x^2 * x^4 of (a^5)^3)
-    // -----------------------------------------------------------------
-    const powerMulMatch = norm.replace(/\s+/g, '').match(/^([a-z])\^(-?\d+)\*\1\^(-?\d+)$/);
-    if (powerMulMatch) {
-        const v = powerMulMatch[1];
-        const p1 = parseInt(powerMulMatch[2], 10);
-        const p2 = parseInt(powerMulMatch[3], 10);
-        return `
-            <p>Bij <strong>machten vermenigvuldigen</strong> met hetzelfde grondtal tel je de exponenten bij elkaar op:</p>
-            <p><strong>Regel:</strong> <code>aᵖ · aᵠ = aᵖ⁺ᵠ</code></p>
-            <p><strong>Uitwerking:</strong> <code>${v}^${p1} · ${v}^${p2} = ${v}^(${p1} + ${p2}) = <strong>${v}^${p1 + p2}</strong></code></p>`;
-    }
-
-    const powerDivMatch = norm.replace(/\s+/g, '').match(/^([a-z])\^(-?\d+)\/\1\^(-?\d+)$/);
-    if (powerDivMatch) {
-        const v = powerDivMatch[1];
-        const p1 = parseInt(powerDivMatch[2], 10);
-        const p2 = parseInt(powerDivMatch[3], 10);
-        return `
-            <p>Bij <strong>machten delen</strong> met hetzelfde grondtal trek je de exponenten van elkaar af:</p>
-            <p><strong>Regel:</strong> <code>aᵖ / aᵠ = aᵖ⁻ᵠ</code></p>
-            <p><strong>Uitwerking:</strong> <code>${v}^${p1} / ${v}^${p2} = ${v}^(${p1} − ${p2}) = <strong>${v}^${p1 - p2}</strong></code></p>`;
-    }
-
-    const powerOfPowerMatch = norm.replace(/\s+/g, '').match(/^\(([a-z])\^(-?\d+)\)\^(-?\d+)$/);
-    if (powerOfPowerMatch) {
-        const v = powerOfPowerMatch[1];
-        const p1 = parseInt(powerOfPowerMatch[2], 10);
-        const p2 = parseInt(powerOfPowerMatch[3], 10);
-        return `
-            <p>Bij een <strong>macht van een macht</strong> vermenigvuldig je de exponenten met elkaar:</p>
-            <p><strong>Regel:</strong> <code>(aᵖ)ᵠ = aᵖ·ᵠ</code></p>
-            <p><strong>Uitwerking:</strong> <code>(${v}^${p1})^${p2} = ${v}^(${p1} · ${p2}) = <strong>${v}^${p1 * p2}</strong></code></p>`;
-    }
-
-    // -----------------------------------------------------------------
-    // 2. MACHTEN MET GETALLEN UITGELEGD (bijv. 5 tot de macht 3 / 2^6)
-    // -----------------------------------------------------------------
-    const numPowerMatch = norm.match(/(?:wat\s*is\s*|bereken\s*)?(-?\d+(?:\.\d+)?)\s*\^\s*(-?\d+(?:\.\d+)?)/);
-    if (numPowerMatch && !norm.includes('=') && !/[a-z]/.test(norm.replace(/wat|is|bereken|tot|de|macht|het|kwadraat|van|uit|hoeveel|reken/g, ''))) {
-        const base = parseFloat(numPowerMatch[1]);
-        const exp = parseFloat(numPowerMatch[2]);
-        const res = Math.pow(base, exp);
-        if (isFinite(res)) {
-            let stepsText = '';
-            if (Number.isInteger(exp) && exp >= 2 && exp <= 8) {
-                const chain = Array(exp).fill(tutorFmt(base)).join(' × ');
-                stepsText = `<p><strong>Betekenis:</strong> <code>${tutorFmt(base)}^${exp} = ${chain}</code></p>`;
-            } else if (exp === 0) {
-                stepsText = `<p><strong>Rekenregel:</strong> Elk getal (behalve 0) tot de macht 0 is altijd <code>1</code>.</p>`;
-            } else if (exp < 0) {
-                stepsText = `<p><strong>Rekenregel:</strong> Een negatieve exponent betekent delen: <code>${tutorFmt(base)}^(${exp}) = 1 / ${tutorFmt(base)}^${Math.abs(exp)}</code></p>`;
-            }
-            return `
-                <p>Berekening van de macht <strong>${tutorFmt(base)} tot de macht ${tutorFmt(exp)}</strong>:</p>
-                ${stepsText}
-                <p><strong>Antwoord:</strong> <code><strong>${tutorFmt(res)}</strong></code></p>`;
-        }
-    }
-
-    // -----------------------------------------------------------------
-    // 3. KWADRATISCHE VERGELIJKING: ax^2 + bx + c = 0 (of = d)
-    // -----------------------------------------------------------------
-    const quadMatch = norm.replace(/\s+/g, '').match(/^([+-]?\d*\.?\d*)x\^2([+-]\d+\.?\d*)x([+-]\d+\.?\d*)=([+-]?\d+\.?\d*)$/);
-    if (quadMatch) {
-        const aStr = quadMatch[1];
-        const a = (aStr === '' || aStr === '+') ? 1 : (aStr === '-' ? -1 : parseFloat(aStr));
-        const b = parseFloat(quadMatch[2]);
-        const cOrig = parseFloat(quadMatch[3]);
-        const rhs = parseFloat(quadMatch[4]);
-        const c = cOrig - rhs;
-
-        if (a !== 0) {
-            const D = b * b - 4 * a * c;
-            let html = `<p>Laten we de kwadratische vergelijking oplossen met de <strong>abc-formule</strong>:</p>`;
-            if (rhs !== 0) {
-                html += `<p><strong>Stap 1 (herleiden op 0):</strong> Haal ${tutorFmt(rhs)} naar links:<br><code>${tutorFmt(a)}x² ${b >= 0 ? '+ ' + tutorFmt(b) : '− ' + tutorFmt(Math.abs(b))}x ${c >= 0 ? '+ ' + tutorFmt(c) : '− ' + tutorFmt(Math.abs(c))} = 0</code></p>`;
-            }
-            html += `<p><strong>Gegevens:</strong> <code>a = ${tutorFmt(a)}</code>, <code>b = ${tutorFmt(b)}</code>, <code>c = ${tutorFmt(c)}</code></p>`;
-            html += `<p><strong>Discriminant (D = b² − 4ac):</strong><br><code>D = (${tutorFmt(b)})² − 4 · ${tutorFmt(a)} · ${tutorFmt(c)} = <strong>${tutorFmt(D)}</strong></code></p>`;
-
-            if (D < 0) {
-                html += `<p>Omdat <strong>D &lt; 0</strong> heeft deze vergelijking <strong>geen oplossingen</strong>.</p>`;
-            } else if (D === 0) {
-                const x = -b / (2 * a);
-                html += `<p>Omdat <strong>D = 0</strong> is er <strong>1 oplossing</strong>:<br><code>x = −b / (2a) = ${tutorFmt(-b)} / ${tutorFmt(2 * a)} = <strong>${tutorFmt(x)}</strong></code></p>`;
-            } else {
-                const sqrtD = Math.sqrt(D);
-                const x1 = (-b - sqrtD) / (2 * a);
-                const x2 = (-b + sqrtD) / (2 * a);
-                html += `<p>Omdat <strong>D &gt; 0</strong> zijn er <strong>2 oplossingen</strong>:<br>
-                <code>x₁ = (${tutorFmt(-b)} − √${tutorFmt(D)}) / ${tutorFmt(2 * a)} = <strong>${tutorFmt(x1)}</strong></code><br>
-                <code>x₂ = (${tutorFmt(-b)} + √${tutorFmt(D)}) / ${tutorFmt(2 * a)} = <strong>${tutorFmt(x2)}</strong></code></p>`;
-            }
-            return html;
-        }
-    }
-
-    // -----------------------------------------------------------------
-    // 4. LINEAIRE VERGELIJKING MET HAAKJES: bijv. 3(x + 4) = 27
-    // -----------------------------------------------------------------
-    const parenEqMatch = norm.replace(/\s+/g, '').match(/^([+-]?\d+\.?\d*)\(([+-]?\d*\.?\d*)x([+-]\d+\.?\d*)\)=([+-]?\d+\.?\d*)$/);
-    if (parenEqMatch) {
-        const k = parseFloat(parenEqMatch[1]);
-        const mStr = parenEqMatch[2];
-        const m = (mStr === '' || mStr === '+') ? 1 : (mStr === '-' ? -1 : parseFloat(mStr));
-        const n = parseFloat(parenEqMatch[3]);
-        const rhs = parseFloat(parenEqMatch[4]);
-        const a = k * m;
-        const b = k * n;
-        const x = (rhs - b) / a;
-        return `
-            <p>We lossen deze vergelijking met haakjes stap voor stap op:</p>
-            <p><strong>Stap 1 (haakjes wegwerken):</strong><br>
-            <code>${tutorFmt(k)} · ${tutorFmt(m)}x + ${tutorFmt(k)} · (${tutorFmt(n)}) = ${tutorFmt(rhs)}</code><br>
-            <code>${tutorFmt(a)}x ${b >= 0 ? '+ ' + tutorFmt(b) : '− ' + tutorFmt(Math.abs(b))} = ${tutorFmt(rhs)}</code></p>
-            <p><strong>Stap 2 (balansmethode):</strong><br>
-            <code>${tutorFmt(a)}x = ${tutorFmt(rhs - b)}</code><br>
-            <code>x = ${tutorFmt(rhs - b)} / ${tutorFmt(a)} = <strong>${tutorFmt(x)}</strong></code></p>`;
-    }
-
-    // -----------------------------------------------------------------
-    // 5. LINEAIRE VERGELIJKING: ax + b = cx + d  OF  ax + b = c
-    // -----------------------------------------------------------------
-    const cleanEq = norm
-        .replace(/los\s*op\s*:?/g, '')
-        .replace(/wat\s*is\s*/g, '')
-        .replace(/\?/g, '')
-        .replace(/\s+/g, '');
-
-    if (cleanEq.includes('=') && cleanEq.includes('x') && !cleanEq.includes('^')) {
-        const sides = cleanEq.split('=');
-        if (sides.length === 2 && sides[0] && sides[1]) {
-            const parseSide = (sideStr) => {
-                const tokens = sideStr.replace(/-/g, '+-').split('+').filter(Boolean);
-                let xCoef = 0;
-                let constant = 0;
-                for (const tok of tokens) {
-                    if (tok.endsWith('x')) {
-                        const cPart = tok.slice(0, -1);
-                        if (cPart === '' || cPart === '+') xCoef += 1;
-                        else if (cPart === '-') xCoef -= 1;
-                        else if (!isNaN(parseFloat(cPart))) xCoef += parseFloat(cPart);
-                        else return null;
-                    } else if (!isNaN(parseFloat(tok))) {
-                        constant += parseFloat(tok);
-                    } else {
-                        return null;
-                    }
-                }
-                return { xCoef, constant };
-            };
-
-            const left = parseSide(sides[0]);
-            const right = parseSide(sides[1]);
-            if (left && right) {
-                const netX = left.xCoef - right.xCoef;
-                const netConst = right.constant - left.constant;
-                let html = `<p>Laten we deze vergelijking stap voor stap oplossen met de <strong>balansmethode</strong>:</p>`;
-                if (right.xCoef !== 0) {
-                    html += `<p><strong>Stap 1 (alle x-termen naar links):</strong><br>
-                    <code>${tutorFmt(netX)}x ${left.constant >= 0 ? '+ ' + tutorFmt(left.constant) : '− ' + tutorFmt(Math.abs(left.constant))} = ${tutorFmt(right.constant)}</code></p>`;
-                }
-                html += `<p><strong>${right.xCoef !== 0 ? 'Stap 2' : 'Stap 1'} (losse getallen naar rechts):</strong><br>
-                <code>${tutorFmt(netX)}x = ${tutorFmt(netConst)}</code></p>`;
-
-                if (netX === 0) {
-                    html += netConst === 0
-                        ? `<p>Elke waarde van <code>x</code> klopt (oneindig veel oplossingen).</p>`
-                        : `<p>Dit kan niet kloppen, dus er is <strong>geen oplossing</strong>.</p>`;
-                } else {
-                    const ans = netConst / netX;
-                    html += `<p><strong>${right.xCoef !== 0 ? 'Stap 3' : 'Stap 2'} (delen door ${tutorFmt(netX)}):</strong><br>
-                    <code>x = ${tutorFmt(netConst)} / ${tutorFmt(netX)} = <strong>${tutorFmt(ans)}</strong></code></p>`;
-                }
-                return html;
-            }
-        }
-    }
-
-    // -----------------------------------------------------------------
-    // 6. HAAKJES WEGWERKEN: (x + a)(x + b) of k(ax + b)
-    // -----------------------------------------------------------------
-    const foilMatch = norm.replace(/\s+/g, '').match(/\(([a-z])([+-]\d+\.?\d*)\)\(\1([+-]\d+\.?\d*)\)/);
-    if (foilMatch) {
-        const v = foilMatch[1];
-        const p = parseFloat(foilMatch[2]);
-        const r = parseFloat(foilMatch[3]);
-        const mid = p + r;
-        const last = p * r;
-        const midStr = mid === 0 ? '' : (mid > 0 ? ` + ${tutorFmt(mid)}${v}` : ` − ${tutorFmt(Math.abs(mid))}${v}`);
-        const lastStr = last === 0 ? '' : (last > 0 ? ` + ${tutorFmt(last)}` : ` − ${tutorFmt(Math.abs(last))}`);
-        return `
-            <p>We werken de dubbele haakjes weg met de <strong>papegaaienbek</strong>:</p>
-            <p><strong>Stap 1:</strong> Vermenigvuldig elke term uit het eerste paar met elke term uit het tweede paar:<br>
-            <code>${v}·${v} + ${v}·(${tutorFmt(r)}) + (${tutorFmt(p)})·${v} + (${tutorFmt(p)})·(${tutorFmt(r)})</code></p>
-            <p><strong>Stap 2:</strong> Neem de gelijksoortige termen samen:<br>
-            <code><strong>${v}²${midStr}${lastStr}</strong></code></p>`;
-    }
-
-    const singleDistMatch = norm.replace(/\s+/g, '').match(/([+-]?\d+\.?\d*)\(([+-]?\d*\.?\d*)([a-z])([+-]\d+\.?\d*)\)/);
-    if (singleDistMatch && !norm.includes('=')) {
-        const k = parseFloat(singleDistMatch[1]);
-        const mStr = singleDistMatch[2];
-        const m = (mStr === '' || mStr === '+') ? 1 : (mStr === '-' ? -1 : parseFloat(mStr));
-        const v = singleDistMatch[3];
-        const n = parseFloat(singleDistMatch[4]);
-        const resA = k * m;
-        const resB = k * n;
-        return `
-            <p>We werken de haakjes weg door <strong>${tutorFmt(k)}</strong> met elke term binnen de haakjes te vermenigvuldigen:</p>
-            <p><strong>Stap 1:</strong> <code>${tutorFmt(k)} · ${tutorFmt(m)}${v} + ${tutorFmt(k)} · (${tutorFmt(n)})</code></p>
-            <p><strong>Uitkomst:</strong> <code><strong>${tutorFmt(resA)}${v} ${resB >= 0 ? '+ ' + tutorFmt(resB) : '− ' + tutorFmt(Math.abs(resB))}</strong></code></p>`;
-    }
-
-    // -----------------------------------------------------------------
-    // 7. PROCENTEN, KORTING, TOENAME/AFNAME
-    // -----------------------------------------------------------------
-    const pctOfMatch = norm.match(/(\d+(?:\.\d+)?)\s*%\s*van\s*(\d+(?:\.\d+)?)/);
-    if (pctOfMatch) {
-        const pct = parseFloat(pctOfMatch[1]);
-        const total = parseFloat(pctOfMatch[2]);
-        const factor = pct / 100;
-        const ans = factor * total;
-        return `
-            <p>Zo bereken je <strong>${tutorFmt(pct)}% van ${tutorFmt(total)}</strong>:</p>
-            <p><strong>Stap 1:</strong> Zet het percentage om in een decimaal getal door te delen door 100:<br>
-            <code>${tutorFmt(pct)} ÷ 100 = ${tutorFmt(factor)}</code></p>
-            <p><strong>Stap 2:</strong> Vermenigvuldig met ${tutorFmt(total)}:<br>
-            <code>${tutorFmt(factor)} × ${tutorFmt(total)} = <strong>${tutorFmt(ans)}</strong></code></p>`;
-    }
-
-    const discountMatch = norm.match(/(\d+(?:\.\d+)?).*?(\d+(?:\.\d+)?)\s*%\s*korting/);
-    if (discountMatch) {
-        const price = parseFloat(discountMatch[1]);
-        const pct = parseFloat(discountMatch[2]);
-        const factor = (100 - pct) / 100;
-        const newPrice = price * factor;
-        return `
-            <p>Zo bereken je de nieuwe prijs na <strong>${tutorFmt(pct)}% korting</strong> op <strong>${tutorFmt(price)}</strong>:</p>
-            <p><strong>Stap 1:</strong> Je betaalt nog <code>100% − ${tutorFmt(pct)}% = ${tutorFmt(100 - pct)}%</code> (factor <code>${tutorFmt(factor)}</code>).</p>
-            <p><strong>Stap 2:</strong> <code>${tutorFmt(factor)} × ${tutorFmt(price)} = <strong>${tutorFmt(newPrice)}</strong></code></p>`;
-    }
-
-    const changeMatch = norm.match(/van\s*(\d+(?:\.\d+)?)\s*naar\s*(\d+(?:\.\d+)?)/);
-    if (changeMatch) {
-        const oud = parseFloat(changeMatch[1]);
-        const nieuw = parseFloat(changeMatch[2]);
-        if (oud !== 0) {
-            const diff = nieuw - oud;
-            const pct = (diff / oud) * 100;
-            const label = diff >= 0 ? 'toename' : 'afname';
-            return `
-                <p>We berekenen de procentuele <strong>${label}</strong> van <strong>${tutorFmt(oud)}</strong> naar <strong>${tutorFmt(nieuw)}</strong>:</p>
-                <p><strong>Formule:</strong> <code>(nieuw − oud) ÷ oud × 100%</code></p>
-                <p><strong>Stap 1:</strong> Verschil: <code>${tutorFmt(nieuw)} − ${tutorFmt(oud)} = ${tutorFmt(diff)}</code></p>
-                <p><strong>Stap 2:</strong> <code>(${tutorFmt(diff)} ÷ ${tutorFmt(oud)}) × 100% = <strong>${tutorFmt(Math.abs(pct))}% ${label}</strong></code></p>`;
-        }
-    }
-
-    // -----------------------------------------------------------------
-    // 8. BREUKEN REKENEN (bijv. 2/3 + 1/4, 3/5 * 2/7, 3/4 : 1/2)
-    // -----------------------------------------------------------------
-    const fracMatch = norm.match(/(-?\d+)\s*\/\s*(\d+)\s*([+\-*/:])\s*(-?\d+)\s*\/\s*(\d+)/);
-    if (fracMatch) {
-        const n1 = parseInt(fracMatch[1], 10);
-        const d1 = parseInt(fracMatch[2], 10);
-        const op = fracMatch[3];
-        const n2 = parseInt(fracMatch[4], 10);
-        const d2 = parseInt(fracMatch[5], 10);
-
-        if (d1 === 0 || d2 === 0) return `<p>Delen door 0 is niet mogelijk in de wiskunde!</p>`;
-
-        if (op === '+' || op === '-') {
-            const commonDen = d1 * d2;
-            const a1 = n1 * d2;
-            const a2 = n2 * d1;
-            const resNum = op === '+' ? a1 + a2 : a1 - a2;
-            return `
-                <p>We gaan de breuken <strong>${n1}/${d1} ${op} ${n2}/${d2}</strong> gelijknamig maken:</p>
-                <p><strong>Stap 1 (gelijknamig maken):</strong><br>
-                <code>${n1}/${d1} = ${a1}/${commonDen}</code> en <code>${n2}/${d2} = ${a2}/${commonDen}</code></p>
-                <p><strong>Stap 2 (tellers ${op === '+' ? 'optellen' : 'aftrekken'} en vereenvoudigen):</strong><br>
-                <code>${resNum}/${commonDen} = <strong>${tutorSimplifyFrac(resNum, commonDen)}</strong></code></p>`;
-        }
-        if (op === '*') {
-            const resNum = n1 * n2;
-            const resDen = d1 * d2;
-            return `
-                <p>Bij breuken vermenigvuldigen doe je <strong>teller × teller</strong> en <strong>noemer × noemer</strong>:</p>
-                <p><code>(${n1} × ${n2}) / (${d1} × ${d2}) = ${resNum}/${resDen} = <strong>${tutorSimplifyFrac(resNum, resDen)}</strong></code></p>`;
-        }
-        if (op === '/' || op === ':') {
-            const resNum = n1 * d2;
-            const resDen = d1 * n2;
-            return `
-                <p><strong>Delen door een breuk is vermenigvuldigen met het omgekeerde:</strong></p>
-                <p><code>${n1}/${d1} ÷ ${n2}/${d2} = ${n1}/${d1} × ${d2}/${n2} = ${resNum}/${resDen} = <strong>${tutorSimplifyFrac(resNum, resDen)}</strong></code></p>`;
-        }
-    }
-
-    // -----------------------------------------------------------------
-    // 9. STATISTIEK: GEMIDDELDE, MEDIAAN & MODUS VAN EEN GETALLENRIJ
-    // -----------------------------------------------------------------
-    if (q.includes('gemiddelde') || q.includes('mediaan') || q.includes('modus')) {
-        const nums = (norm.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
-        if (nums.length >= 2) {
-            const sorted = [...nums].sort((a, b) => a - b);
-            const sum = nums.reduce((acc, v) => acc + v, 0);
-            const mean = sum / nums.length;
-            const mid = Math.floor(sorted.length / 2);
-            const median = sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-
-            const freq = {};
-            let maxF = 0;
-            sorted.forEach(n => { freq[n] = (freq[n] || 0) + 1; if (freq[n] > maxF) maxF = freq[n]; });
-            const modes = maxF > 1 ? Object.keys(freq).filter(k => freq[k] === maxF).map(Number) : [];
-
-            return `
-                <p>Analyse van de getallenrij: <code>${nums.map(tutorFmt).join(' ; ')}</code></p>
-                <p><strong>1. Gemiddelde:</strong> Som ÷ aantal = <code>${tutorFmt(sum)} ÷ ${nums.length} = <strong>${tutorFmt(mean)}</strong></code></p>
-                <p><strong>2. Mediaan (middelste getal op volgorde):</strong><br>
-                Volgorde: <code>${sorted.map(tutorFmt).join(' ; ')}</code> → <strong>${tutorFmt(median)}</strong></p>
-                <p><strong>3. Modus (meest voorkomend):</strong> <strong>${modes.length ? modes.map(tutorFmt).join(' en ') : 'Geen modus (alle getallen komen even vaak voor)'}</strong></p>`;
-        }
-    }
-
-    // -----------------------------------------------------------------
-    // 10. DIRECTE REKENSOMMEN (DEEL-, KEER-, PLUS-, MIN-, WORTEL- & MACHTVRAGEN)
-    // -----------------------------------------------------------------
-    const strippedMathExpr = norm
-        .replace(/kun\s*je\s*(dit\s*)?(voor\s*me\s*)?(uitrekenen|berekenen|oplossen)\s*:?\s*/g, '')
-        .replace(/hoeveel\s*is\s*/g, '')
-        .replace(/wat\s*is\s*(de\s*uitkomst\s*van\s*)?/g, '')
-        .replace(/bereken\s*:?\s*/g, '')
-        .replace(/reken\s*uit\s*:?\s*/g, '')
-        .replace(/los\s*op\s*:?\s*/g, '')
-        .replace(/=\s*\??/g, '')
-        .replace(/\?/g, '')
-        .trim();
-
-    if (strippedMathExpr && !strippedMathExpr.includes('x') && !strippedMathExpr.includes('y')) {
-        const evalResult = tutorEvalSafe(strippedMathExpr);
-        if (evalResult !== null) {
-            const niceExpr = strippedMathExpr
-                .replace(/\*/g, ' × ')
-                .replace(/\//g, ' ÷ ')
-                .replace(/\s+/g, ' ')
-                .trim();
-            return `
-                <p>Hier is de berekening van <strong>${niceExpr}</strong>:</p>
-                <p><strong>Uitkomst:</strong> <code><strong>${tutorFmt(evalResult)}</strong></code></p>`;
-        }
-    }
-
-    // -----------------------------------------------------------------
-    // 11. ALLE STELLINGEN & FORMULES UITGEBREID UITLEGGEN
-    // -----------------------------------------------------------------
-    if (q.includes('pythagoras')) {
-        return `
-            <p><strong>Stelling van Pythagoras:</strong> In elke <em>rechthoekige driehoek</em> geldt:</p>
-            <p><code>a² + b² = c²</code> (<strong>a</strong> en <strong>b</strong> zijn de rechthoekszijden, <strong>c</strong> is de schuine zijde tegenover de rechte hoek).</p>
-            <p><strong>Voorbeeld:</strong> Als <code>a = 6</code> en <code>b = 8</code>:<br>
-            1. <code>c² = 6² + 8² = 36 + 64 = 100</code><br>
-            2. <code>c = √100 = <strong>10</strong></code></p>`;
-    }
-
-    if (q.includes('thales')) {
-        return `
-            <p><strong>Stelling van Thales:</strong> Als een driehoek <code>ABC</code> in een cirkel ligt en zijde <code>AB</code> is de <strong>middellijn</strong> van die cirkel, dan is de hoek tegenover de middellijn (<code>∠C</code>) altijd een <strong>rechte hoek (90°)</strong>.</p>`;
-    }
-
-    if (q.includes('sinusregel') || q.includes('cosinusregel')) {
-        return `
-            <p><strong>Sinusregel &amp; Cosinusregel</strong> (voor willekeurige driehoeken):</p>
-            <p>• <strong>Sinusregel:</strong> <code>a / sin(α) = b / sin(β) = c / sin(γ)</code></p>
-            <p>• <strong>Cosinusregel:</strong> <code>c² = a² + b² − 2ab · cos(γ)</code></p>`;
-    }
-
-    if (q.includes('stelling')) {
-        return `
-            <p>Hier zijn de belangrijkste <strong>wiskundige stellingen</strong> op een rij:</p>
-            <p>• <strong>Stelling van Pythagoras:</strong> <code>a² + b² = c²</code> (in een rechthoekige driehoek).</p>
-            <p>• <strong>Hoekensom driehoek:</strong> De drie hoeken van elke driehoek zijn samen altijd <code>180°</code>.</p>
-            <p>• <strong>Hoekensom vierhoek:</strong> De vier hoeken van elke vierhoek zijn samen altijd <code>360°</code>.</p>
-            <p>• <strong>Stelling van Thales:</strong> Een driehoek op de middellijn van een cirkel heeft altijd een hoek van <code>90°</code>.</p>
-            <p>• <strong>F- en Z-hoeken:</strong> Bij evenwijdige lijnen zijn F-hoeken gelijk en Z-hoeken gelijk.</p>`;
-    }
-
-    if (q.includes('abc') || q.includes('discriminant')) {
-        return `
-            <p><strong>De abc-formule</strong> (voor <code>ax² + bx + c = 0</code>):</p>
-            <p><strong>Stap 1:</strong> Bereken de discriminant: <code>D = b² − 4ac</code></p>
-            <p><strong>Stap 2:</strong><br>
-            • <code>D &gt; 0</code> → 2 oplossingen: <code>x = (−b ± √D) / (2a)</code><br>
-            • <code>D = 0</code> → 1 oplossing: <code>x = −b / (2a)</code><br>
-            • <code>D &lt; 0</code> → geen oplossingen</p>`;
-    }
-
-    if (q.includes('sin') || q.includes('cos') || q.includes('tan') || q.includes('soscastoa') || q.includes('goniometrie')) {
-        return `
-            <p><strong>Goniometrie (SOS CASTOA)</strong> in een rechthoekige driehoek:</p>
-            <p>• <strong>SOS:</strong> <code>sin(hoek) = Overstaande rechthoekszijde / Schuine zijde</code><br>
-            • <strong>CAS:</strong> <code>cos(hoek) = Aanliggende rechthoekszijde / Schuine zijde</code><br>
-            • <strong>TOA:</strong> <code>tan(hoek) = Overstaande rechthoekszijde / Aanliggende rechthoekszijde</code></p>`;
-    }
-
-    if (q.includes('macht') || q.includes('machten')) {
-        return `
-            <p><strong>Rekenregels voor machten:</strong></p>
-            <p>• <strong>Vermenigvuldigen:</strong> <code>aᵖ · aᵠ = aᵖ⁺ᵠ</code> (exponenten optellen)<br>
-            • <strong>Delen:</strong> <code>aᵖ / aᵠ = aᵖ⁻ᵠ</code> (exponenten aftrekken)<br>
-            • <strong>Macht van een macht:</strong> <code>(aᵖ)ᵠ = aᵖ·ᵠ</code> (exponenten vermenigvuldigen)<br>
-            • <strong>Macht 0:</strong> <code>a⁰ = 1</code> (voor <code>a ≠ 0</code>)</p>`;
-    }
-
-    if (q.includes('formule') || q.includes('oppervlakte') || q.includes('omtrek') || q.includes('inhoud') || q.includes('cirkel') || q.includes('driehoek')) {
-        return `
-            <p>Hier zijn de belangrijkste <strong>wiskundeformules</strong> overzichtelijk bij elkaar:</p>
-            <p>• <strong>Lineaire formule:</strong> <code>y = ax + b</code> (<code>a</code> = hellingsgetal/richtingscoëfficiënt, <code>b</code> = startgetal)<br>
-            • <strong>Kwadratische formule:</strong> <code>y = ax² + bx + c</code> (parabool)<br>
-            • <strong>Oppervlakte driehoek:</strong> <code>0,5 × zijde × bijbehorende hoogte</code><br>
-            • <strong>Oppervlakte parallellogram:</strong> <code>zijde × bijbehorende hoogte</code><br>
-            • <strong>Cirkel:</strong> <code>Omtrek = 2 · π · r</code> en <code>Oppervlakte = π · r²</code><br>
-            • <strong>Inhoud balk / cilinder:</strong> <code>oppervlakte grondvlak × hoogte</code><br>
-            • <strong>Inhoud piramide / kegel:</strong> <code>1/3 × oppervlakte grondvlak × hoogte</code><br>
-            • <strong>Snelheid:</strong> <code>afstand = snelheid × tijd</code></p>`;
-    }
-
-    if (q.includes('afgeleide') || q.includes('differenti')) {
-        return `
-            <p><strong>Differentiëren (afgeleide bepalen):</strong></p>
-            <p>Bij <code>f(x) = a · xⁿ</code> geldt: <code>f'(x) = a · n · xⁿ⁻¹</code>. Een los getal wordt <code>0</code>.</p>
-            <p><strong>Voorbeeld:</strong> Bij <code>f(x) = 4x³ + 5x − 9</code> is <code>f'(x) = 12x² + 5</code>.</p>`;
-    }
-
-    if (q.includes('integraal') || q.includes('integreren') || q.includes('primitieve')) {
-        return `
-            <p><strong>Integreren / Primitiveren:</strong></p>
-            <p>De primitieve van <code>f(x) = xⁿ</code> is <code>F(x) = (1 / (n + 1)) · xⁿ⁺¹ + C</code> (voor <code>n ≠ −1</code>).</p>`;
-    }
-
-    return `
-        <p>Ik help je graag met deze wiskundevraag! Typ gerust je directe som of opdracht (bijvoorbeeld <code>144 gedeeld door 12</code>, <code>3 tot de macht 4</code>, <code>2x + 7 = 19</code> of <code>x^2 - 5x + 6 = 0</code>), dan reken ik hem direct stap voor stap voor je uit.</p>
-        <p>Je kunt ook vragen naar een specifieke <strong>stelling</strong> (zoals <em>Pythagoras</em> of <em>Thales</em>) of <strong>formule</strong> (zoals <em>oppervlakte</em>, <em>inhoud</em>, <em>lineair</em> of <em>abc-formule</em>).</p>`;
-}
-
-// =====================================================================
-// 9. GEHEIM KUIKENTJE (EASTER EGG & PIEP-TELLER)
-// =====================================================================
-let lastChickSpotIndex = -1;
-
-function randomizeChickPosition() {
-    const chickBtn = document.getElementById('secretChickBtn');
-    const dashboardSection = document.getElementById('view-dashboard');
-    if (!chickBtn || !dashboardSection) return;
-
-    // Zoek alle 4 hoofdkaarten op het dashboard
-    const cardsGrid = dashboardSection.querySelector('.grid');
-    if (!cardsGrid) return;
-    const cards = Array.from(cardsGrid.children);
-
-    // Kies een willekeurige kaart en hoek/positie (niet 2x achter elkaar dezelfde)
-    const spots = [
-        { cardIndex: 0, classes: 'absolute -top-4 right-5 z-0' },
-        { cardIndex: 0, classes: 'absolute -top-4 left-6 z-0' },
-        { cardIndex: 1, classes: 'absolute -top-4 right-5 z-0' },
-        { cardIndex: 1, classes: 'absolute -top-4 left-6 z-0' },
-        { cardIndex: 2, classes: 'absolute -top-4 right-5 z-0' },
-        { cardIndex: 2, classes: 'absolute -top-4 left-6 z-0' },
-        { cardIndex: 3, classes: 'absolute -top-4 right-4 z-0' },
-        { cardIndex: 3, classes: 'absolute -top-4 left-6 z-0' }
-    ];
-
-    let chosenIndex;
-    do {
-        chosenIndex = Math.floor(Math.random() * spots.length);
-    } while (chosenIndex === lastChickSpotIndex && spots.length > 1);
-    lastChickSpotIndex = chosenIndex;
-
-    const spot = spots[chosenIndex];
-    const targetCard = cards[spot.cardIndex];
-    if (!targetCard) return;
-
-    // Zorg dat de doelkaart 'relative' heeft zodat het kuikentje erboven kan uitpiepen
-    targetCard.classList.add('relative');
-
-    // Verplaats het kuikentje naar de nieuwe kaart en hoek
-    chickBtn.className = `${spot.classes} w-10 h-10 flex items-center justify-center rounded-full focus:outline-none cursor-pointer opacity-85 hover:opacity-100 transition-opacity`;
-    targetCard.prepend(chickBtn);
-}
-
-const CHICK_BONUS_QUESTIONS = [
-    {
-        id: 'h1_1',
-        paragraph: '§ 1.1 Symmetrie & Vlakke figuren',
-        illustration: `<svg class="w-40 h-28" viewBox="0 0 180 120" fill="none"><rect x="45" y="25" width="90" height="70" rx="4" fill="#1e293b" stroke="#8172f8" stroke-width="2.5"/><line x1="90" y1="12" x2="90" y2="108" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 4"/><line x1="30" y1="60" x2="150" y2="60" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 4"/></svg>`,
-        question: 'Hoeveel symmetrieassen heeft een gewone rechthoek (die geen vierkant is)?',
-        type: 'mc',
-        options: ['1 symmetrieas', '2 symmetrieassen', '4 symmetrieassen', 'Oneindig veel'],
-        correctIndex: 1,
-        explanation: 'Een rechthoek heeft precies 2 symmetrieassen: één verticaal door het midden en één horizontaal door het midden.'
-    },
-    {
-        id: 'h1_2',
-        paragraph: '§ 1.2 Hoeken in driehoeken',
-        illustration: `<svg class="w-44 h-28" viewBox="0 0 190 120" fill="none"><polygon points="30,98 160,98 108,24" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5"/><text x="48" y="92" fill="#e2e8f0" font-size="11" font-weight="bold">52°</text><text x="132" y="92" fill="#e2e8f0" font-size="11" font-weight="bold">68°</text><text x="103" y="46" fill="#fbbf24" font-size="12" font-weight="bold">?</text></svg>`,
-        question: 'In driehoek ABC is ∠A = 52° en ∠B = 68°. Hoeveel graden is ∠C?',
-        type: 'input',
-        placeholder: 'Antwoord in graden...',
-        unit: '°',
-        acceptedAnswers: ['60', '60°'],
-        explanation: 'De hoekensom van een driehoek is 180°. Dus ∠C = 180° − 52° − 68° = 60°.'
-    },
-    {
-        id: 'h1_3',
-        paragraph: '§ 1.6 Hoeken in vierhoeken',
-        illustration: `<svg class="w-44 h-28" viewBox="0 0 190 120" fill="none"><polygon points="40,95 145,95 162,32 58,28" fill="#1e293b" stroke="#34d399" stroke-width="2.5"/><text x="50" y="88" fill="#e2e8f0" font-size="11" font-weight="bold">110°</text><text x="122" y="88" fill="#e2e8f0" font-size="11" font-weight="bold">75°</text><text x="132" y="47" fill="#e2e8f0" font-size="11" font-weight="bold">95°</text><text x="64" y="45" fill="#fbbf24" font-size="12" font-weight="bold">?</text></svg>`,
-        question: 'In vierhoek PQRS zijn drie hoeken 110°, 75° en 95°. Hoeveel graden is de vierde hoek?',
-        type: 'input',
-        placeholder: 'Aantal graden...',
-        unit: '°',
-        acceptedAnswers: ['80', '80°'],
-        explanation: 'De hoekensom van een vierhoek is 360°. Dus 360° − 110° − 75° − 95° = 80°.'
-    }
-];
-
-let chickState = {
-    piepCount: 0,
-    championUnlocked: false,
-    currentQuestion: null,
-    selectedMcIndex: null,
-    attemptsOnCurrent: 0,
-    completedOnCurrent: false
-};
-
-function updatePiepCounterUI(animate = false) {
-    const countText = document.getElementById('piepCountText');
-    const piepBadge = document.getElementById('piepHeaderBadge');
-    const secretBadge = document.getElementById('secretTitleHeaderBadge');
-
-    if (countText) countText.textContent = String(chickState.piepCount);
-    if (animate && piepBadge) {
-        piepBadge.classList.remove('piep-badge-pop');
-        void piepBadge.offsetWidth;
-        piepBadge.classList.add('piep-badge-pop');
-    }
-    if (chickState.championUnlocked && secretBadge) {
-        secretBadge.classList.remove('hidden');
-        secretBadge.classList.add('flex');
-    }
-}
-
-function handlePiepBadgeClick() {
-    openChickBonusModal();
-    if (!chickState.currentQuestion || chickState.completedOnCurrent) loadRandomChickQuestion();
-}
-
-function triggerSecretChick(event) {
-    if (event) event.stopPropagation();
-    const overlay = document.getElementById('chickJumpOverlay');
-    const sprite = document.getElementById('chickJumpSprite');
-    if (overlay && sprite) {
-        overlay.classList.remove('hidden');
-        sprite.classList.remove('animate-chick-pop');
-        void sprite.offsetWidth;
-        sprite.classList.add('animate-chick-pop');
-    }
-    setTimeout(() => {
-        if (overlay) overlay.classList.add('hidden');
-        randomizeChickPosition(); // Verstop het kuikentje op een nieuwe plek!
-        openChickBonusModal();
-        if (!chickState.currentQuestion || chickState.completedOnCurrent) loadRandomChickQuestion();
-    }, 680);
-}
-
-function openChickBonusModal() {
-    document.getElementById('chickBonusModal').classList.remove('hidden');
-    if (!chickState.currentQuestion) loadRandomChickQuestion();
-}
-
-function closeChickBonusModal() {
-    document.getElementById('chickBonusModal').classList.add('hidden');
-}
-
-function loadRandomChickQuestion() {
-    const others = CHICK_BONUS_QUESTIONS.filter(q => !chickState.currentQuestion || q.id !== chickState.currentQuestion.id);
-    const chosen = others[Math.floor(Math.random() * others.length)];
-
-    chickState.currentQuestion = chosen;
-    chickState.selectedMcIndex = null;
-    chickState.attemptsOnCurrent = 0;
-    chickState.completedOnCurrent = false;
-
-    document.getElementById('bonusParagraphBadge').textContent = chosen.paragraph;
-    document.getElementById('bonusIllustrationContainer').innerHTML = chosen.illustration;
-    document.getElementById('bonusQuestionText').textContent = chosen.question;
-    document.getElementById('bonusFeedbackBox').classList.add('hidden');
-    document.getElementById('bonusCompletedIndicator').classList.add('hidden');
-
-    const checkBtn = document.getElementById('checkBonusBtn');
-    checkBtn.disabled = false;
-    checkBtn.classList.remove('opacity-50', 'cursor-not-allowed');
-
-    const answerArea = document.getElementById('bonusAnswerArea');
-    if (chosen.type === 'mc') {
-        answerArea.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${chosen.options.map((opt, idx) => `
-            <button type="button" onclick="selectChickMcOption(${idx})" id="chickMcOpt_${idx}" class="chick-mc-btn text-left px-3.5 py-2.5 rounded-xl border border-white/15 bg-white/5 hover:border-fiowis-primary text-xs sm:text-sm font-medium text-gray-200 transition flex items-center space-x-2">
-                <span class="w-5 h-5 rounded-full bg-white/10 text-[11px] font-bold flex items-center justify-center shrink-0">${String.fromCharCode(65 + idx)}</span>
-                <span>${opt}</span>
-            </button>`).join('')}</div>`;
-    } else {
-        answerArea.innerHTML = `
-            <div class="flex items-center space-x-2">
-                <input type="text" id="bonusTextInput" onkeydown="if(event.key==='Enter') checkChickBonusAnswer()" placeholder="${chosen.placeholder}" class="flex-1 bg-black/50 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-fiowis-primary">
-                <span class="px-3 py-2.5 rounded-xl bg-white/10 text-gray-300 text-xs font-bold">${chosen.unit}</span>
+function clearTutorChat() {
+    const container = document.getElementById('tutor-messages');
+    if (container) {
+        container.innerHTML = `
+            <div class="flex items-start gap-3 max-w-2xl">
+                <div class="w-8 h-8 rounded-xl bg-fiowis-primary/20 border border-fiowis-primary/40 flex items-center justify-center text-indigo-300 text-xs shrink-0 mt-1">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                </div>
+                <div class="bg-white/5 border border-white/10 rounded-2xl rounded-tl-none p-4 text-sm text-gray-200 leading-relaxed">
+                    Gesprek gewist! Stel gerust een nieuwe wiskundevraag.
+                </div>
             </div>`;
     }
 }
 
-function selectChickMcOption(idx) {
-    if (chickState.completedOnCurrent) return;
-    chickState.selectedMcIndex = idx;
-    document.querySelectorAll('.chick-mc-btn').forEach((btn, i) => {
-        btn.classList.toggle('border-fiowis-primary', i === idx);
-        btn.classList.toggle('bg-fiowis-primary/20', i === idx);
-    });
+function handleTutorSubmit(e) {
+    if (e) e.preventDefault();
+    const input = document.getElementById('tutor-input');
+    const container = document.getElementById('tutor-messages');
+    const question = input?.value.trim();
+    if (!question || !container) return;
+
+    input.value = '';
+
+    // Gebruikersbericht
+    const userBubble = document.createElement('div');
+    userBubble.className = "flex justify-end";
+    userBubble.innerHTML = `<div class="bg-fiowis-primary text-white rounded-2xl rounded-tr-none px-4 py-3 text-sm max-w-xl shadow-lg">${escapeHtml(question)}</div>`;
+    container.appendChild(userBubble);
+
+    // AI antwoord
+    const replyHtml = generateMathTutorResponse(question);
+    const botBubble = document.createElement('div');
+    botBubble.className = "flex items-start gap-3 max-w-2xl animate-fade-in";
+    botBubble.innerHTML = `
+        <div class="w-8 h-8 rounded-xl bg-fiowis-primary/20 border border-fiowis-primary/40 flex items-center justify-center text-indigo-300 text-xs shrink-0 mt-1">
+            <i class="fa-solid fa-robot"></i>
+        </div>
+        <div class="bg-white/5 border border-white/10 rounded-2xl rounded-tl-none p-4 text-sm text-gray-200 leading-relaxed space-y-2">
+            ${replyHtml}
+        </div>`;
+    container.appendChild(botBubble);
+    container.scrollTop = container.scrollHeight;
 }
 
-function spawnChickConfetti() {
-    const container = document.getElementById('chickConfettiContainer');
-    if (!container) return;
-    container.innerHTML = '';
-    const colors = ['#facc15', '#8172f8', '#10b981', '#38bdf8', '#fb7185'];
-    for (let i = 0; i < 24; i++) {
-        const piece = document.createElement('span');
-        piece.className = 'confetti-piece';
-        piece.style.left = `${Math.random() * 94 + 3}%`;
-        piece.style.top = `${Math.random() * 14}%`;
-        piece.style.backgroundColor = colors[i % colors.length];
-        piece.style.animationDelay = `${Math.random() * 0.25}s`;
-        container.appendChild(piece);
-    }
+function escapeHtml(str) {
+    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-function checkChickBonusAnswer() {
-    const q = chickState.currentQuestion;
-    if (!q || chickState.completedOnCurrent) return;
+function generateMathTutorResponse(q) {
+    const low = q.toLowerCase();
 
-    let isCorrect = false;
-    if (q.type === 'mc') {
-        if (chickState.selectedMcIndex === null) return;
-        isCorrect = chickState.selectedMcIndex === q.correctIndex;
-    } else {
-        const input = document.getElementById('bonusTextInput');
-        const val = (input?.value || '').trim().toLowerCase().replace(/\s+/g, '');
-        if (!val) return;
-        isCorrect = q.acceptedAnswers.map(a => a.toLowerCase().replace(/\s+/g, '')).includes(val);
+    // 1. Lineaire vergelijking ax + b = c herkennen
+    const linMatch = low.replace(/\s+/g, '').match(/^([+-]?\d*)x([+-]\d+)=([+-]?\d+)$/);
+    if (linMatch) {
+        const aStr = linMatch[1];
+        const a = (aStr === '' || aStr === '+') ? 1 : (aStr === '-' ? -1 : parseFloat(aStr));
+        const b = parseFloat(linMatch[2]);
+        const c = parseFloat(linMatch[3]);
+        const rhs = c - b;
+        const x = rhs / a;
+        return `
+            <p class="font-bold text-indigo-300">Stapsgewijze oplossing voor ${escapeHtml(q)}:</p>
+            <p><strong>Stap 1:</strong> Breng het losse getal (${b >= 0 ? '+' + b : b}) naar de andere kant van het =-teken:<br>
+            <code>${a}x = ${c} ${b >= 0 ? '− ' + b : '+ ' + Math.abs(b)} = ${rhs}</code></p>
+            <p><strong>Stap 2:</strong> Deel beide kanten door het getal voor de x (${a}):<br>
+            <code>x = ${rhs} / ${a} = ${Number(x.toFixed(4))}</code></p>`;
     }
 
-    chickState.attemptsOnCurrent++;
-    const feedbackBox = document.getElementById('bonusFeedbackBox');
-    feedbackBox.classList.remove('hidden', 'bg-emerald-500/15', 'border-emerald-400/40', 'text-emerald-200', 'bg-rose-500/15', 'border-rose-400/40', 'text-rose-200');
-
-    if (isCorrect) {
-        chickState.completedOnCurrent = true;
-        const firstTry = chickState.attemptsOnCurrent === 1;
-        addXP(firstTry ? 30 : 15);
-
-        if (firstTry) {
-            chickState.piepCount++;
-            if (!chickState.championUnlocked) {
-                chickState.championUnlocked = true;
-                document.getElementById('secretChampionRewardBox').classList.remove('hidden');
-            }
-            updatePiepCounterUI(true);
-        }
-
-        spawnChickConfetti();
-        feedbackBox.classList.add('bg-emerald-500/15', 'border-emerald-400/40', 'text-emerald-200');
-        feedbackBox.innerHTML = `<div class="font-bold">🎉 Piep-piep! Helemaal goed!</div><div>${q.explanation}</div>`;
-
-        document.getElementById('bonusCompletedIndicator').classList.remove('hidden');
-        document.getElementById('bonusCompletedIndicator').classList.add('flex');
-        const checkBtn = document.getElementById('checkBonusBtn');
-        checkBtn.disabled = true;
-        checkBtn.classList.add('opacity-50', 'cursor-not-allowed');
-    } else {
-        feedbackBox.classList.add('bg-rose-500/15', 'border-rose-400/40', 'text-rose-200');
-        feedbackBox.innerHTML = `<div class="font-bold">🐥 Piep... nog niet helemaal!</div><div>Probeer het nog eens!</div>`;
+    // 2. Procenten herkennen (bijv. "15% van 80")
+    const pctMatch = low.match(/(\d+(?:[.,]\d+)?)\s*%\s*van\s*(\d+(?:[.,]\d+)?)/);
+    if (pctMatch) {
+        const pct = parseFloat(pctMatch[1].replace(',', '.'));
+        const tot = parseFloat(pctMatch[2].replace(',', '.'));
+        const ans = (pct / 100) * tot;
+        return `
+            <p class="font-bold text-indigo-300">Procenten berekenen (${pct}% van ${tot}):</p>
+            <p><strong>Stap 1:</strong> Zet het percentage om naar een decimaal getal: <code>${pct} / 100 = ${(pct / 100)}</code></p>
+            <p><strong>Stap 2:</strong> Vermenigvuldig met het totaal: <code>${(pct / 100)} × ${tot} = <strong>${Number(ans.toFixed(4))}</strong></code></p>`;
     }
+
+    if (low.includes('pythagoras')) {
+        return `
+            <p class="font-bold text-indigo-300">De Stelling van Pythagoras:</p>
+            <p>In een <strong>rechthoekige driehoek</strong> geldt: <code>a² + b² = c²</code>, waarbij <strong>a</strong> en <strong>b</strong> de rechthoekszijden zijn en <strong>c</strong> de langste (schuine) zijde tegenover de rechte hoek van 90°.</p>
+            <p><strong>Voorbeeld:</strong> Als a = 3 en b = 4, dan is c² = 3² + 4² = 9 + 16 = 25 → c = √25 = 5.</p>`;
+    }
+
+    if (low.includes('abc') || low.includes('discriminant')) {
+        return `
+            <p class="font-bold text-indigo-300">De ABC-formule (ax² + bx + c = 0):</p>
+            <p><strong>Stap 1:</strong> Bereken de discriminant: <code>D = b² − 4ac</code></p>
+            <p><strong>Stap 2:</strong> Is D &gt; 0? Dan zijn er twee oplossingen:<br>
+            <code>x₁ = (−b − √D) / 2a</code> en <code>x₂ = (−b + √D) / 2a</code></p>`;
+    }
+
+    return `
+        <p class="font-bold text-indigo-300">Handige aanpak voor jouw vraag:</p>
+        <p>1. Schrijf eerst overzichtelijk op <strong>wat er gegeven is</strong> en <strong>wat er gevraagd wordt</strong>.</p>
+        <p>2. Kies de juiste formule of rekenregel (kijk eventueel ook bij <em>3D &amp; Formules</em> of gebruik de <em>Wiskunde Tools</em>).</p>
+        <p>3. Typ gerust een concrete vergelijking (zoals <code>3x - 7 = 14</code>) of procentensom (zoals <code>20% van 150</code>), dan reken ik hem direct stap voor stap met je uit!</p>`;
 }
 
 // =====================================================================
 // 10. INITIALISATIE BIJ OPSTARTEN
 // =====================================================================
 window.addEventListener('resize', () => {
-    if (currentView === 'tools') {
-        if (currentToolTab === 'passer') resizeCompassCanvas();
-        if (currentToolTab === 'graph') drawGraph();
-    }
-    if (currentView === '3d') resize3DScene();
+    if (currentView === 'tools' && currentToolTab === 'graph') drawGraph();
+    if (currentView === 'tools' && currentToolTab === 'passer') resizeCompassCanvas();
+    if (currentView === '3d' && threeInitialized) resize3DScene();
+    if (openWidgets.assenstelsel) renderGameToolbox();
 });
 
 document.addEventListener('DOMContentLoaded', () => {
-    loadPracticeQuestion();
+    setPracticeCategory('algebra');
     solveABC();
     solvePythagoras();
     updatePointsUI();
     updateWalletAndShopUI();
+    updateStreakUI();
+    updatePomodoroDisplay();
     setupCompassEvents();
     updateCompassCalculations();
-    updateStreakUI();
-    updatePiepCounterUI(false);
-    randomizeChickPosition(); // Zet het kuikentje bij opstarten op een willekeurige plek
+    randomizeChickPosition();
 });

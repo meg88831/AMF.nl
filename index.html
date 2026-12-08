@@ -239,24 +239,31 @@
         <header class="sticky top-0 z-40 border-b border-white/10 bg-[#08080C]/85 backdrop-blur-xl">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-2">
                 
-                <!-- Fiowis Logo -->
-                <button onclick="navigateTo('dashboard')" class="flex items-center gap-2.5 group focus:outline-none text-left shrink-0" title="Terug naar Dashboard">
-                    <div class="w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 group-hover:border-fiowis-primary/60 transition-all">
-                        <svg viewBox="0 0 40 40" class="w-6 h-6 sm:w-7 sm:h-7" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M11 7H34L31.5 12.5H15.5L11 7Z" fill="white"/>
-                            <path d="M9.5 17.5H28.5L26 23H13.5L9.5 17.5Z" fill="#A594FF"/>
-                            <path d="M11 7L16.5 12.5L11.5 33H5.5L11 7Z" fill="white"/>
-                        </svg>
-                    </div>
-                    <div class="flex items-baseline">
-                        <span class="font-display font-extrabold text-xl sm:text-2xl tracking-tight text-white">Fiow</span>
-                        <span class="font-display font-extrabold text-xl sm:text-2xl tracking-tight text-white relative">
-                            i
-                            <span class="absolute -top-0.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-fiowis-primary"></span>
-                        </span>
-                        <span class="font-display font-extrabold text-xl sm:text-2xl tracking-tight text-white">s</span>
-                    </div>
-                </button>
+                <!-- Links: Terug-knop & Fiowis Logo -->
+                <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+                    <button type="button" id="globalBackBtn" onclick="goBack()" class="hidden items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-xs font-semibold text-gray-200 hover:text-white transition-all" title="Terug naar vorig scherm of tabblad">
+                        <i class="fa-solid fa-arrow-left text-[11px]"></i>
+                        <span class="hidden sm:inline">Terug</span>
+                    </button>
+
+                    <button onclick="navigateTo('dashboard')" class="flex items-center gap-2.5 group focus:outline-none text-left shrink-0" title="Terug naar Dashboard">
+                        <div class="w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 group-hover:border-fiowis-primary/60 transition-all">
+                            <svg viewBox="0 0 40 40" class="w-6 h-6 sm:w-7 sm:h-7" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M11 7H34L31.5 12.5H15.5L11 7Z" fill="white"/>
+                                <path d="M9.5 17.5H28.5L26 23H13.5L9.5 17.5Z" fill="#A594FF"/>
+                                <path d="M11 7L16.5 12.5L11.5 33H5.5L11 7Z" fill="white"/>
+                            </svg>
+                        </div>
+                        <div class="flex items-baseline">
+                            <span class="font-display font-extrabold text-xl sm:text-2xl tracking-tight text-white">Fiow</span>
+                            <span class="font-display font-extrabold text-xl sm:text-2xl tracking-tight text-white relative">
+                                i
+                                <span class="absolute -top-0.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-fiowis-primary"></span>
+                            </span>
+                            <span class="font-display font-extrabold text-xl sm:text-2xl tracking-tight text-white">s</span>
+                        </div>
+                    </button>
+                </div>
 
                 <!-- Navigatieknoppen (Desktop) -->
                 <nav class="hidden xl:flex items-center gap-1 bg-white/[0.03] border border-white/10 p-1.5 rounded-full">
@@ -1432,7 +1439,7 @@
                             Fiowis AI Wiskunde Tutor
                             <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
                         </h2>
-                        <p class="text-xs text-gray-400">Stel elke wiskundevraag en krijg direct stapsgewijze uitleg.</p>
+                        <p class="text-xs text-gray-400">Stel elke wiskundevraag en krijg direct stapsgewze uitleg.</p>
                     </div>
                 </div>
                 <div class="flex items-center gap-2">
