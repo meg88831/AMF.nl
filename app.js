@@ -1035,6 +1035,7 @@ function reset3DCamera() {
 let selectedGameChapter = 'h1_havo';
 let gameDifficulty = 1;
 let gameStreak = 0;
+let gameMistakesInSession = 0;
 let currentGameAnswer = "";
 let questionStartTime = 0;
 let questionTimerInterval = null;
@@ -1193,6 +1194,7 @@ function openChapterSelection() {
 function selectGameChapter(chapterKey) {
     selectedGameChapter = CHAPTER_QUESTION_BANK[chapterKey] ? chapterKey : 'h1_havo';
     lastQuestionText = "";
+    gameMistakesInSession = 0;
     const titleEl = document.getElementById('active-chapter-title');
     if (titleEl && CHAPTER_META[selectedGameChapter]) {
         titleEl.textContent = CHAPTER_META[selectedGameChapter].title;
@@ -1321,8 +1323,15 @@ function submitMathGameAnswer(chosen, btnEl) {
             }, 550);
         }
     } else {
-        gameStreak = 0;
-        document.getElementById('game-streak').textContent = `0 🔥`;
+        gameMistakesInSession++;
+        let streakMessage = "1e fout in deze sessie: je streak blijft behouden!";
+
+        if (gameMistakesInSession >= 2) {
+            gameStreak = Math.max(0, gameStreak - 1);
+            streakMessage = `${gameMistakesInSession}e fout in deze sessie: −1 punt van je streak.`;
+        }
+
+        document.getElementById('game-streak').textContent = `${gameStreak} 🔥`;
         btnEl.classList.remove('bg-white/5', 'border-white/10');
         btnEl.classList.add('bg-rose-500/30', 'border-rose-500', 'text-rose-200');
 
@@ -1335,7 +1344,7 @@ function submitMathGameAnswer(chosen, btnEl) {
 
         updatePointsUI();
         feedbackEl.className = "min-h-[1.5rem] text-xs sm:text-sm font-semibold text-rose-400 mt-2";
-        feedbackEl.innerHTML = `Fout! Het juiste antwoord is <strong class="text-emerald-400 underline">${currentGameAnswer}</strong> (je behoudt je ${totalGamePoints.toFixed(2)} punten).`;
+        feedbackEl.innerHTML = `Fout! Het juiste antwoord is <strong class="text-emerald-400 underline">${currentGameAnswer}</strong> (${streakMessage})`;
         document.getElementById('game-next-btn-wrapper').classList.remove('hidden');
     }
 }
@@ -1343,6 +1352,7 @@ function submitMathGameAnswer(chosen, btnEl) {
 function resetGamePoints() {
     totalGamePoints = 0;
     gameStreak = 0;
+    gameMistakesInSession = 0;
     document.getElementById('game-streak').textContent = `0 🔥`;
     const feedbackEl = document.getElementById('game-last-earned');
     if (feedbackEl) { delete feedbackEl.dataset.keep; feedbackEl.textContent = ''; }
