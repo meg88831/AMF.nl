@@ -1524,4 +1524,1572 @@ function getGeoEdgesWorld() {
     ];
 }
 
-function
+function projectPointOnSegment(p, a, b) {
+    const vx = b.x - a.x, vy = b.y - a.y, lenSq = vx * vx + vy * vy;
+    if (lenSq === 0) return { x: a.x, y: a.y, dist: Math.hypot(p.x - a.x, p.y - a.y) };
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / lenSq));
+    const projX = a.x + t * vx, projY = a.y + t * vy;
+    return { x: projX, y: projY, dist: Math.hypot(p.x - projX, p.y - projY) };
+}
+
+function snapToGeoEdge(pos, preferredEdge = null, threshold = 24) {
+    if (!geoOnBoard) return { pos, edge: null };
+    const edges = getGeoEdgesWorld();
+    if (preferredEdge) {
+        const match = edges.find(e => e.id === preferredEdge.id);
+        if (match) {
+            const proj = projectPointOnSegment(pos, match.a, match.b);
+            return { pos: { x: proj.x, y: proj.y }, edge: match };
+        }
+    }
+    let best = null;
+    for (const edge of edges) {
+        const proj = projectPointOnSegment(pos, edge.a, edge.b);
+        if (proj.dist <= threshold && (!best || proj.dist < best.proj.dist)) best = { edge, proj };
+    }
+    return best ? { pos: { x: best.proj.x, y: best.proj.y }, edge: best.edge } : { pos, edge: null };
+}
+
+function getCompassPencilTip() {
+    return {
+        x: compassState.cx + Math.cos(compassState.angle) * compassState.radius,
+        y: compassState.cy + Math.sin(compassState.angle) * compassState.radius
+    };
+}
+
+function initGameToolboxEvents() {
+    const canvas = document.getElementById('game-toolbox-canvas');
+    if (!canvas) return;
+
+    const getPos = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: clientX - rect.left, y: clientY - rect.top };
+    };
+
+    const onDown = (e) => {
+        const pos = getPos(e);
+        tbSnapEdge = null;
+
+        if (compassOnBoard) {
+            const tip = getCompassPencilTip();
+            if (Math.hypot(pos.x - tip.x, pos.y - tip.y) <= 22) {
+                tbActiveAction = 'sweepCompass';
+                tbCurrentDraft = { type: 'arc', cx: compassState.cx, cy: compassState.cy, r: compassState.radius, startAngle: compassState.angle, endAngle: compassState.angle, totalSweep: 0 };
+                renderGameToolbox();
+                return;
+            } else if (Math.hypot(pos.x - compassState.cx, pos.y - compassState.cy) <= 20) {
+                tbActiveAction = 'dragCompassCenter';
+                tbDragOffset = { x: pos.x - compassState.cx, y: pos.y - compassState.cy };
+                return;
+            }
+        }
+
+        if (pencilSelected) {
+            const edgeCheck = snapToGeoEdge(pos, null, 24);
+            if (edgeCheck.edge) {
+                tbActiveAction = 'pencilLineAlongGeo';
+                tbSnapEdge = edgeCheck.edge;
+                tbCurrentDraft = { type: 'line', x1: edgeCheck.pos.x, y1: edgeCheck.pos.y, x2: edgeCheck.pos.x, y2: edgeCheck.pos.y };
+                renderGameToolbox();
+                return;
+            }
+        }
+
+        if (geoOnBoard && isPointInsideGeo(pos.x, pos.y)) {
+            tbActiveAction = 'dragGeo';
+            tbDragOffset = { x: pos.x - geoState.x, y: pos.y - geoState.y };
+            return;
+        }
+
+        if (pencilSelected) {
+            tbActiveAction = 'pencilDraw';
+            tbCurrentDraft = { type: 'pen', points: [pos] };
+            renderGameToolbox();
+        }
+    };
+
+    const onMove = (e) => {
+        if (!tbActiveAction) return;
+        if (e.cancelable) e.preventDefault();
+        const pos = getPos(e);
+
+        if (tbActiveAction === 'dragGeo') {
+            geoState.x = pos.x - tbDragOffset.x;
+            geoState.y = pos.y - tbDragOffset.y;
+        } else if (tbActiveAction === 'dragCompassCenter') {
+            compassState.cx = pos.x - tbDragOffset.x;
+            compassState.cy = pos.y - tbDragOffset.y;
+        } else if (tbActiveAction === 'sweepCompass' && tbCurrentDraft) {
+            const dx = pos.x - compassState.cx, dy = pos.y - compassState.cy;
+            const newRadius = Math.max(18, Math.min(220, Math.hypot(dx, dy)));
+            const newAngle = Math.atan2(dy, dx);
+            let diff = newAngle - compassState.angle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            compassState.radius = newRadius;
+            compassState.angle = newAngle;
+            tbCurrentDraft.r = newRadius;
+            tbCurrentDraft.totalSweep += diff;
+            tbCurrentDraft.endAngle = tbCurrentDraft.startAngle + tbCurrentDraft.totalSweep;
+        } else if (tbActiveAction === 'pencilLineAlongGeo' && tbCurrentDraft && tbSnapEdge) {
+            const snapped = snapToGeoEdge(pos, tbSnapEdge, 999);
+            tbCurrentDraft.x2 = snapped.pos.x;
+            tbCurrentDraft.y2 = snapped.pos.y;
+        } else if (tbActiveAction === 'pencilDraw' && tbCurrentDraft) {
+            const snapped = snapToGeoEdge(pos, tbSnapEdge, 16);
+            if (!tbSnapEdge && snapped.edge) tbSnapEdge = snapped.edge;
+            tbCurrentDraft.points.push(snapped.pos);
+        }
+        renderGameToolbox();
+    };
+
+    const onUp = () => {
+        if (tbCurrentDraft) {
+            if (tbCurrentDraft.type === 'pen' && tbCurrentDraft.points.length > 1) tbStrokes.push(tbCurrentDraft);
+            else if (tbCurrentDraft.type === 'line' && Math.hypot(tbCurrentDraft.x2 - tbCurrentDraft.x1, tbCurrentDraft.y2 - tbCurrentDraft.y1) > 4) tbStrokes.push(tbCurrentDraft);
+            else if (tbCurrentDraft.type === 'arc' && Math.abs(tbCurrentDraft.totalSweep) > 0.15) {
+                if (Math.abs(tbCurrentDraft.totalSweep) >= Math.PI * 1.72) {
+                    tbCurrentDraft.totalSweep = Math.PI * 2;
+                    tbCurrentDraft.endAngle = tbCurrentDraft.startAngle + Math.PI * 2;
+                }
+                tbStrokes.push(tbCurrentDraft);
+            }
+        }
+        tbActiveAction = null;
+        tbCurrentDraft = null;
+        tbSnapEdge = null;
+        renderGameToolbox();
+    };
+
+    canvas.addEventListener('mousedown', onDown);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    canvas.addEventListener('touchstart', onDown, { passive: false });
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onUp);
+}
+
+function renderGameToolbox() {
+    const canvas = document.getElementById('game-toolbox-canvas');
+    if (!canvas) return;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+    }
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.save();
+    ctx.scale(dpr, dpr);
+
+    const w = rect.width, h = rect.height, step = 28;
+    const ox = Math.round(w / 2), oy = Math.round(h / 2);
+
+    ctx.fillStyle = '#08080F';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
+    ctx.lineWidth = 1;
+    for (let gx = ox % step; gx < w; gx += step) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke(); }
+    for (let gy = oy % step; gy < h; gy += step) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke(); }
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, oy); ctx.lineTo(w, oy);
+    ctx.moveTo(ox, 0); ctx.lineTo(ox, h);
+    ctx.stroke();
+
+    const drawItem = (item) => {
+        if (!item) return;
+        ctx.lineWidth = 2.4;
+        if (item.type === 'pen' && item.points.length > 1) {
+            ctx.strokeStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.moveTo(item.points[0].x, item.points[0].y);
+            for (let i = 1; i < item.points.length; i++) ctx.lineTo(item.points[i].x, item.points[i].y);
+            ctx.stroke();
+        } else if (item.type === 'line') {
+            ctx.strokeStyle = '#38bdf8';
+            ctx.beginPath(); ctx.moveTo(item.x1, item.y1); ctx.lineTo(item.x2, item.y2); ctx.stroke();
+        } else if (item.type === 'arc') {
+            ctx.strokeStyle = '#34d399';
+            ctx.beginPath();
+            ctx.arc(item.cx, item.cy, item.r, item.startAngle, item.endAngle, item.totalSweep < 0);
+            ctx.stroke();
+        }
+    };
+
+    tbStrokes.forEach(drawItem);
+    if (tbCurrentDraft) drawItem(tbCurrentDraft);
+
+    if (geoOnBoard) {
+        ctx.save();
+        ctx.translate(geoState.x, geoState.y);
+        ctx.rotate((geoState.angleDeg * Math.PI) / 180);
+        const s = geoState.size;
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.16)';
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-s, 0); ctx.lineTo(s, 0); ctx.lineTo(0, -s); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -s); ctx.stroke();
+        ctx.restore();
+    }
+
+    if (compassOnBoard) {
+        const tip = getCompassPencilTip();
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
+        ctx.beginPath(); ctx.arc(compassState.cx, compassState.cy, compassState.radius, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath(); ctx.arc(compassState.cx, compassState.cy, 6.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#34d399';
+        ctx.beginPath(); ctx.arc(tip.x, tip.y, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+    }
+
+    ctx.restore();
+}
+
+// Rekenmachine logica
+let gameCalcExpr = '';
+function updateCalcDisplay(val) { const d = document.getElementById('game-calc-display'); if (d) d.value = val; }
+function calcAppend(ch) { if (gameCalcExpr === 'Fout') gameCalcExpr = ''; gameCalcExpr += ch; updateCalcDisplay(gameCalcExpr.replace(/\./g, ',').replace(/\*/g, '×').replace(/\//g, '÷')); }
+function calcClear() { gameCalcExpr = ''; const h = document.getElementById('calc-history'); if (h) h.textContent = ''; updateCalcDisplay('0'); }
+function calcBackspace() { if (!gameCalcExpr || gameCalcExpr === 'Fout') { calcClear(); return; } gameCalcExpr = gameCalcExpr.slice(0, -1); updateCalcDisplay(gameCalcExpr || '0'); }
+function calcSqrt() {
+    try {
+        const cur = gameCalcExpr ? Function(`return (${gameCalcExpr})`)() : 0;
+        if (typeof cur === 'number' && cur >= 0) { gameCalcExpr = String(Number(Math.sqrt(cur).toFixed(6))); updateCalcDisplay(gameCalcExpr.replace('.', ',')); }
+        else { gameCalcExpr = 'Fout'; updateCalcDisplay('Fout'); }
+    } catch (_) { gameCalcExpr = 'Fout'; updateCalcDisplay('Fout'); }
+}
+function calcSquare() {
+    try {
+        const cur = gameCalcExpr ? Function(`return (${gameCalcExpr})`)() : 0;
+        if (typeof cur === 'number' && isFinite(cur)) { gameCalcExpr = String(Number((cur * cur).toFixed(6))); updateCalcDisplay(gameCalcExpr.replace('.', ',')); }
+    } catch (_) { gameCalcExpr = 'Fout'; updateCalcDisplay('Fout'); }
+}
+function calcEvaluate() {
+    if (!gameCalcExpr) return;
+    try {
+        if (!/^[0-9+\-*/().\s]+$/.test(gameCalcExpr)) throw new Error('Invalid');
+        const res = Function(`return (${gameCalcExpr})`)();
+        if (typeof res === 'number' && isFinite(res)) { gameCalcExpr = String(Number(res.toFixed(6))); updateCalcDisplay(gameCalcExpr.replace('.', ',')); }
+        else { gameCalcExpr = 'Fout'; updateCalcDisplay('Fout'); }
+    } catch (_) { gameCalcExpr = 'Fout'; updateCalcDisplay('Fout'); }
+}
+
+// =====================================================================
+// 6. FIOWIS METRO RUNNER (SUBWAY SURFERS SPEL + OUTFIT SHOP)
+// =====================================================================
+let subwayRunning = false, subwayAnimId = null, subwayLastTime = 0;
+let subwayPlayerLane = 1, subwayVisualLane = 1, subwayPlayerY = 0, subwayPlayerVy = 0;
+let subwayDuckTimer = 0, subwayDistance = 0, subwayCoins = 0, subwaySpeed = 620;
+let subwayObstacles = [], subwayCoinItems = [], subwaySpawnTimer = 0, subwayRunCycle = 0;
+
+const MAX_SUBWAY_RESTARTS = 2;
+let subwayRestartsRemaining = MAX_SUBWAY_RESTARTS;
+let totalCoinWallet = 0;
+let equippedSkinId = 'starter';
+const unlockedSkins = new Set(['starter']);
+
+const CHARACTER_SKINS = [
+    { id: 'starter', name: 'Fiowis Starter', cost: 0, desc: 'Paarse hoodie & rode pet', jacket: '#7c5dfa', trim: '#a594ff', hat: '#ef4444', shoes: '#ffffff', badge: 'Standaard', previewGradient: 'from-indigo-500 to-purple-600' },
+    { id: 'blauw_ster', name: 'Turbo Blauw', cost: 15, desc: 'Sportjack + gouden ster', jacket: '#0284c7', trim: '#38bdf8', hat: '#facc15', shoes: '#38bdf8', badge: '★ Ster-look', previewGradient: 'from-sky-500 to-blue-700' },
+    { id: 'goud_kampioen', name: 'Gouden Kampioen', cost: 35, desc: 'Gouden outfit + kroon', jacket: '#f59e0b', trim: '#fef08a', hat: '#fbbf24', shoes: '#fde047', crown: true, badge: '👑 Kroon + Goud', previewGradient: 'from-amber-400 to-orange-600' },
+    { id: 'neon_legende', name: 'Neon Legende', cost: 65, desc: 'Aura, cape & kroon', jacket: '#d946ef', trim: '#22d3ee', hat: '#22d3ee', shoes: '#f472b6', crown: true, aura: true, cape: true, badge: '✨ Aura + Cape', previewGradient: 'from-fuchsia-500 via-purple-600 to-cyan-500' }
+];
+
+function updateWalletAndShopUI() {
+    ['subway-total-wallet', 'shop-wallet-display', 'subway-overlay-wallet'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = totalCoinWallet;
+    });
+    const restartsEl = document.getElementById('subway-restarts-left');
+    if (restartsEl) restartsEl.textContent = `${subwayRestartsRemaining} / ${MAX_SUBWAY_RESTARTS}`;
+
+    const grid = document.getElementById('character-shop-grid');
+    if (!grid) return;
+
+    grid.innerHTML = CHARACTER_SKINS.map(skin => {
+        const isUnlocked = unlockedSkins.has(skin.id);
+        const isEquipped = equippedSkinId === skin.id;
+        const canAfford = totalCoinWallet >= skin.cost;
+        let btnHtml = '';
+        if (isEquipped) btnHtml = `<span class="w-full py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[11px] font-bold text-center block">Aangetrokken ✓</span>`;
+        else if (isUnlocked) btnHtml = `<button type="button" onclick="selectCharacterSkin('${skin.id}')" class="w-full py-1.5 rounded-xl bg-white/15 hover:bg-fiowis-primary text-white text-[11px] font-bold transition-colors">Aantrekken</button>`;
+        else if (canAfford) btnHtml = `<button type="button" onclick="buyCharacterSkin('${skin.id}')" class="w-full py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-black text-[11px] font-extrabold hover:brightness-110 transition-all">Koop (${skin.cost} 🪙)</button>`;
+        else btnHtml = `<button type="button" disabled class="w-full py-1.5 rounded-xl bg-white/5 text-gray-500 border border-white/10 text-[11px] font-bold cursor-not-allowed">${skin.cost} 🪙</button>`;
+
+        return `
+            <div class="rounded-2xl p-3 bg-white/[0.04] border ${isEquipped ? 'border-emerald-400/60 bg-emerald-500/5' : 'border-white/10'} flex flex-col justify-between gap-2">
+                <div class="space-y-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="w-6 h-6 rounded-lg bg-gradient-to-br ${skin.previewGradient} inline-flex items-center justify-center text-[11px] text-white"><i class="fa-solid fa-person-running"></i></span>
+                        <span class="text-[10px] font-semibold text-amber-300/90">${skin.badge}</span>
+                    </div>
+                    <div class="font-display text-xs font-bold text-white pt-0.5">${skin.name}</div>
+                    <p class="text-[10px] text-gray-400 leading-snug">${skin.desc}</p>
+                </div>
+                ${btnHtml}
+            </div>`;
+    }).join('');
+}
+
+function buyCharacterSkin(skinId) {
+    const skin = CHARACTER_SKINS.find(s => s.id === skinId);
+    if (!skin || unlockedSkins.has(skin.id) || totalCoinWallet < skin.cost) return;
+    totalCoinWallet -= skin.cost;
+    unlockedSkins.add(skin.id);
+    equippedSkinId = skin.id;
+    updateWalletAndShopUI();
+    if (!subwayRunning) renderSubwayScene();
+}
+
+function selectCharacterSkin(skinId) {
+    if (!unlockedSkins.has(skinId)) return;
+    equippedSkinId = skinId;
+    updateWalletAndShopUI();
+    if (!subwayRunning) renderSubwayScene();
+}
+
+function openSubwayGame() {
+    if (totalGamePoints < TARGET_POINTS_FOR_SUBWAY) return;
+    stopQuestionTimer();
+    stopSubwayRunner();
+    subwayRestartsRemaining = MAX_SUBWAY_RESTARTS;
+    updateWalletAndShopUI();
+    document.getElementById('math-challenge-wrapper').classList.add('hidden');
+    document.getElementById('subway-game-wrapper').classList.remove('hidden');
+
+    subwayPlayerLane = 1; subwayVisualLane = 1; subwayPlayerY = 0; subwayDuckTimer = 0;
+    subwayDistance = 0; subwayCoins = 0; subwayObstacles = []; subwayCoinItems = [];
+    document.getElementById('subway-coins').textContent = '0';
+    document.getElementById('subway-distance').textContent = '0';
+    document.getElementById('subway-gameover-overlay').classList.add('hidden');
+    document.getElementById('subway-start-overlay').classList.remove('hidden');
+    setTimeout(renderSubwayScene, 40);
+}
+
+function beginSubwayRun() {
+    document.getElementById('subway-start-overlay').classList.add('hidden');
+    startSubwayRunner();
+}
+
+function retrySubwayRunner() {
+    if (subwayRestartsRemaining <= 0) { returnToMathAfterSubway(); return; }
+    subwayRestartsRemaining--;
+    updateWalletAndShopUI();
+    startSubwayRunner();
+}
+
+function returnToMathAfterSubway() {
+    stopSubwayRunner();
+    totalGamePoints = 0;
+    updatePointsUI();
+    document.getElementById('subway-game-wrapper').classList.add('hidden');
+    document.getElementById('math-challenge-wrapper').classList.remove('hidden');
+    document.getElementById('game-start-screen').classList.add('hidden');
+    document.getElementById('game-play-screen').classList.remove('hidden');
+
+    const feedbackEl = document.getElementById('game-last-earned');
+    if (feedbackEl) {
+        feedbackEl.className = "min-h-[1.5rem] text-xs sm:text-sm font-semibold text-indigo-300 mt-2";
+        feedbackEl.textContent = `Je hebt nu ${totalCoinWallet} munten! Scoor weer 10 punten voor de volgende run.`;
+    }
+    generateNextMathQuestion();
+}
+
+function startSubwayRunner() {
+    stopSubwayRunner();
+    document.getElementById('subway-start-overlay').classList.add('hidden');
+    document.getElementById('subway-gameover-overlay').classList.add('hidden');
+
+    subwayPlayerLane = 1; subwayVisualLane = 1; subwayPlayerY = 0; subwayPlayerVy = 0;
+    subwayDuckTimer = 0; subwayDistance = 0; subwayCoins = 0; subwaySpeed = 620;
+    subwayObstacles = []; subwayCoinItems = []; subwaySpawnTimer = 0;
+    subwayLastTime = performance.now();
+
+    spawnSubwayWave(950);
+    spawnSubwayWave(1550);
+    updateWalletAndShopUI();
+    subwayRunning = true;
+    subwayAnimId = requestAnimationFrame(subwayLoop);
+}
+
+function stopSubwayRunner() {
+    subwayRunning = false;
+    if (subwayAnimId) { cancelAnimationFrame(subwayAnimId); subwayAnimId = null; }
+}
+
+const MATH_COIN_SYMBOLS = ['x²', '√', 'π', '÷', '×', '+', '−', '=', '∞', '∑', '3²', '√9', '½', '¾', '%', '7', '12', '25', '100'];
+const MATH_COIN_COLORS = [
+    { fill: '#fbbf24', stroke: '#fef08a', text: '#78350f' },
+    { fill: '#38bdf8', stroke: '#bae6fd', text: '#0c4a6e' },
+    { fill: '#f472b6', stroke: '#fbcfe8', text: '#831843' },
+    { fill: '#34d399', stroke: '#a7f3d0', text: '#064e3b' }
+];
+const TRAIN_PALETTES = [
+    { roof: '#2dd4bf', body: '#0d9488', stripe: '#facc15', window: '#e0f2fe' },
+    { roof: '#fb7185', body: '#e11d48', stripe: '#38bdf8', window: '#ffe4e6' },
+    { roof: '#60a5fa', body: '#2563eb', stripe: '#f472b6', window: '#dbeafe' }
+];
+
+function spawnSubwayWave(zStart = 1750) {
+    const lanes = [0, 1, 2].sort(() => Math.random() - 0.5);
+    const count = Math.random() > 0.45 ? 2 : 1;
+
+    for (let i = 0; i < count; i++) {
+        const lane = lanes[i];
+        const r = Math.random();
+        if (r < 0.45) {
+            const palette = TRAIN_PALETTES[Math.floor(Math.random() * TRAIN_PALETTES.length)];
+            subwayObstacles.push({ lane, z: zStart, length: 340, type: 'train', palette });
+        } else if (r < 0.78) {
+            subwayObstacles.push({ lane, z: zStart, length: 45, type: 'barrier' });
+        } else {
+            subwayObstacles.push({ lane, z: zStart, length: 45, type: 'high_barrier' });
+        }
+    }
+
+    const coinLane = lanes[count] !== undefined ? lanes[count] : lanes[0];
+    for (let c = 0; c < 4; c++) {
+        const symbol = MATH_COIN_SYMBOLS[Math.floor(Math.random() * MATH_COIN_SYMBOLS.length)];
+        const color = MATH_COIN_COLORS[Math.floor(Math.random() * MATH_COIN_COLORS.length)];
+        subwayCoinItems.push({ lane: coinLane, z: zStart + c * 95, symbol, color });
+    }
+}
+
+function subwayMoveLeft() { if (subwayRunning) subwayPlayerLane = Math.max(0, subwayPlayerLane - 1); }
+function subwayMoveRight() { if (subwayRunning) subwayPlayerLane = Math.min(2, subwayPlayerLane + 1); }
+function subwayJump() { if (subwayRunning && subwayPlayerY === 0) { subwayPlayerVy = 18.5; subwayDuckTimer = 0; } }
+function subwayDuck() { if (subwayRunning) { subwayDuckTimer = 36; if (subwayPlayerY > 0) subwayPlayerVy = -14; } }
+
+document.addEventListener('keydown', (e) => {
+    if (!subwayRunning) return;
+    if (['ArrowLeft', 'a', 'A'].includes(e.key)) { e.preventDefault(); subwayMoveLeft(); }
+    else if (['ArrowRight', 'd', 'D'].includes(e.key)) { e.preventDefault(); subwayMoveRight(); }
+    else if (['ArrowUp', 'w', 'W', ' '].includes(e.key)) { e.preventDefault(); subwayJump(); }
+    else if (['ArrowDown', 's', 'S'].includes(e.key)) { e.preventDefault(); subwayDuck(); }
+});
+
+function subwayLoop(timestamp) {
+    if (!subwayRunning) return;
+    const dt = Math.min(Math.max((timestamp - subwayLastTime) / 1000, 0.001), 0.05);
+    subwayLastTime = timestamp;
+    updateSubwayState(dt);
+    renderSubwayScene();
+    if (subwayRunning) subwayAnimId = requestAnimationFrame(subwayLoop);
+}
+
+function updateSubwayState(dt) {
+    subwaySpeed = Math.min(1150, subwaySpeed + 12 * dt);
+    subwayDistance += (subwaySpeed * dt) / 25;
+    subwayRunCycle += dt * 15;
+    subwayVisualLane += (subwayPlayerLane - subwayVisualLane) * Math.min(1, dt * 16);
+
+    if (subwayPlayerY > 0 || subwayPlayerVy !== 0) {
+        subwayPlayerY += subwayPlayerVy * (dt * 60);
+        subwayPlayerVy -= 1.05 * (dt * 60);
+        if (subwayPlayerY <= 0) { subwayPlayerY = 0; subwayPlayerVy = 0; }
+    }
+    if (subwayDuckTimer > 0) subwayDuckTimer = Math.max(0, subwayDuckTimer - dt * 60);
+
+    const playerZ = 140;
+    for (let i = subwayObstacles.length - 1; i >= 0; i--) {
+        const obs = subwayObstacles[i];
+        obs.z -= subwaySpeed * dt;
+        const inSameLane = Math.abs(subwayVisualLane - obs.lane) < 0.38;
+        const zOverlap = obs.z < playerZ + 30 && (obs.z + obs.length) > playerZ - 20;
+
+        if (inSameLane && zOverlap) {
+            let hit = false;
+            if (obs.type === 'train' && subwayPlayerY < 75) hit = true;
+            else if (obs.type === 'barrier' && subwayPlayerY < 32) hit = true;
+            else if (obs.type === 'high_barrier' && subwayDuckTimer <= 0 && subwayPlayerY < 65) hit = true;
+            if (hit) { triggerSubwayGameOver(); return; }
+        }
+        if (obs.z + obs.length < -120) subwayObstacles.splice(i, 1);
+    }
+
+    for (let i = subwayCoinItems.length - 1; i >= 0; i--) {
+        const coin = subwayCoinItems[i];
+        coin.z -= subwaySpeed * dt;
+        if (Math.abs(subwayVisualLane - coin.lane) < 0.48 && Math.abs(coin.z - playerZ) < 48) {
+            subwayCoins++;
+            totalCoinWallet++;
+            addXP(2);
+            updateWalletAndShopUI();
+            subwayCoinItems.splice(i, 1);
+            continue;
+        }
+        if (coin.z < -80) subwayCoinItems.splice(i, 1);
+    }
+
+    subwaySpawnTimer += subwaySpeed * dt;
+    if (subwaySpawnTimer >= 580 && subwayObstacles.length < 18) {
+        subwaySpawnTimer = 0;
+        spawnSubwayWave(1800);
+    }
+
+    document.getElementById('subway-coins').textContent = subwayCoins;
+    document.getElementById('subway-distance').textContent = Math.floor(subwayDistance);
+}
+
+function triggerSubwayGameOver() {
+    stopSubwayRunner();
+    if (subwayCoins > subwayBestCoins) subwayBestCoins = subwayCoins;
+    updateWalletAndShopUI();
+    document.getElementById('subway-final-coins').textContent = `${subwayCoins} munten`;
+    document.getElementById('subway-final-dist').textContent = `${Math.floor(subwayDistance)}m`;
+
+    const retryBtn = document.getElementById('subway-retry-btn');
+    const statusMsg = document.getElementById('subway-restart-status-msg');
+    const retryCountEl = document.getElementById('subway-retry-count');
+
+    if (subwayRestartsRemaining > 0) {
+        retryBtn.classList.remove('hidden');
+        retryCountEl.textContent = subwayRestartsRemaining;
+        statusMsg.textContent = `Je mag nog ${subwayRestartsRemaining} keer opnieuw starten voordat je weer opdrachten maakt.`;
+    } else {
+        retryBtn.classList.add('hidden');
+        statusMsg.textContent = "Je herstart-pogingen zijn op! Ga door met opdrachten om opnieuw 10 punten te behalen.";
+    }
+    document.getElementById('subway-gameover-overlay').classList.remove('hidden');
+}
+
+function renderSubwayScene() {
+    const canvas = document.getElementById('subway-canvas');
+    if (!canvas) return;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+    }
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.save();
+    ctx.scale(dpr, dpr);
+
+    const w = rect.width, h = rect.height, horizonY = h * 0.36, vanishX = w * 0.5, focal = 280;
+
+    function project(laneOffset, z, yHeight = 0) {
+        const safeZ = Math.max(20, z);
+        const scale = focal / (safeZ + focal);
+        const x = vanishX + (laneOffset * (w * 0.25)) * scale;
+        const groundY = horizonY + (h - horizonY) * scale;
+        return { x, y: groundY - yHeight * scale, scale };
+    }
+
+    // Lucht
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+    skyGrad.addColorStop(0, '#1e1b4b');
+    skyGrad.addColorStop(0.5, '#7e22ce');
+    skyGrad.addColorStop(1, '#fb923c');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, w, horizonY + 4);
+
+    // Baanvloer
+    const trackGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+    trackGrad.addColorStop(0, '#1e1b4b');
+    trackGrad.addColorStop(1, '#090910');
+    ctx.fillStyle = trackGrad;
+    ctx.fillRect(0, horizonY, w, h - horizonY);
+
+    // 3 Sporen
+    [-1, 0, 1].forEach(laneOffset => {
+        const farLeft = project(laneOffset - 0.38, 1800, 0);
+        const farRight = project(laneOffset + 0.38, 1800, 0);
+        const nearLeft = project(laneOffset - 0.38, 20, 0);
+        const nearRight = project(laneOffset + 0.38, 20, 0);
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+        ctx.beginPath();
+        ctx.moveTo(farLeft.x, farLeft.y);
+        ctx.lineTo(farRight.x, farRight.y);
+        ctx.lineTo(nearRight.x, nearRight.y);
+        ctx.lineTo(nearLeft.x, nearLeft.y);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(167, 139, 250, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(farLeft.x, farLeft.y); ctx.lineTo(nearLeft.x, nearLeft.y);
+        ctx.moveTo(farRight.x, farRight.y); ctx.lineTo(nearRight.x, nearRight.y);
+        ctx.stroke();
+    });
+
+    // Obstakels tekenen (van ver naar dichtbij)
+    const sortedObs = [...subwayObstacles].sort((a, b) => b.z - a.z);
+    sortedObs.forEach(obs => {
+        const laneOffset = obs.lane - 1;
+        const pFront = project(laneOffset, obs.z, 0);
+        const pTop = project(laneOffset, obs.z, obs.type === 'train' ? 95 : obs.type === 'high_barrier' ? 90 : 42);
+        const boxW = (w * 0.21) * pFront.scale;
+        const boxH = pFront.y - pTop.y;
+
+        if (obs.type === 'train') {
+            ctx.fillStyle = obs.palette.body;
+            ctx.fillRect(pFront.x - boxW / 2, pTop.y, boxW, boxH);
+            ctx.fillStyle = obs.palette.roof;
+            ctx.fillRect(pFront.x - boxW / 2, pTop.y, boxW, boxH * 0.16);
+            ctx.fillStyle = obs.palette.window;
+            ctx.fillRect(pFront.x - boxW * 0.36, pTop.y + boxH * 0.24, boxW * 0.72, boxH * 0.32);
+            ctx.fillStyle = obs.palette.stripe;
+            ctx.fillRect(pFront.x - boxW / 2, pTop.y + boxH * 0.68, boxW, boxH * 0.12);
+        } else if (obs.type === 'barrier') {
+            ctx.fillStyle = '#f43f5e';
+            ctx.fillRect(pFront.x - boxW / 2, pTop.y, boxW, boxH);
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(pFront.x - boxW / 2, pTop.y + boxH * 0.25, boxW, boxH * 0.25);
+        } else {
+            // Hoge balk waar je onderdoor moet bukken
+            const barBottom = project(laneOffset, obs.z, 46);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(pFront.x - boxW / 2, pTop.y, boxW, barBottom.y - pTop.y);
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(pFront.x - boxW / 2, pTop.y, boxW * 0.1, pFront.y - pTop.y);
+            ctx.fillRect(pFront.x + boxW * 0.4, pTop.y, boxW * 0.1, pFront.y - pTop.y);
+        }
+    });
+
+    // Munten tekenen
+    subwayCoinItems.forEach(coin => {
+        const p = project(coin.lane - 1, coin.z, 34);
+        const r = Math.max(8, 22 * p.scale);
+        ctx.fillStyle = coin.color.fill;
+        ctx.strokeStyle = coin.color.stroke;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = coin.color.text;
+        ctx.font = `bold ${Math.max(8, Math.round(r * 0.85))}px Inter, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(coin.symbol, p.x, p.y);
+    });
+
+    // Speler (Poppetje met geselecteerde outfit)
+    const activeSkin = CHARACTER_SKINS.find(s => s.id === equippedSkinId) || CHARACTER_SKINS[0];
+    const playerBase = project(subwayVisualLane - 1, 140, subwayPlayerY);
+    const pScale = playerBase.scale;
+    const isDucking = subwayDuckTimer > 0;
+    const bodyH = (isDucking ? 36 : 68) * pScale;
+    const bodyW = 34 * pScale;
+
+    if (activeSkin.aura) {
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.25)';
+        ctx.beginPath();
+        ctx.arc(playerBase.x, playerBase.y - bodyH / 2, bodyW * 1.15, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // Lichaam
+    ctx.fillStyle = activeSkin.jacket;
+    ctx.fillRect(playerBase.x - bodyW / 2, playerBase.y - bodyH, bodyW, bodyH * 0.65);
+
+    // Hoofd + Pet/Kroon
+    const headR = 13 * pScale;
+    const headY = playerBase.y - bodyH - headR * 0.6;
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath();
+    ctx.arc(playerBase.x, headY, headR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = activeSkin.hat;
+    ctx.fillRect(playerBase.x - headR, headY - headR * 1.1, headR * 2, headR * 0.55);
+
+    if (activeSkin.crown) {
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.moveTo(playerBase.x - headR * 0.8, headY - headR * 1.1);
+        ctx.lineTo(playerBase.x - headR * 0.4, headY - headR * 1.7);
+        ctx.lineTo(playerBase.x, headY - headR * 1.25);
+        ctx.lineTo(playerBase.x + headR * 0.4, headY - headR * 1.7);
+        ctx.lineTo(playerBase.x + headR * 0.8, headY - headR * 1.1);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    ctx.restore();
+}
+
+// =====================================================================
+// 7. POMODORO FOCUS TIMER
+// =====================================================================
+let pomoSecondsLeft = 25 * 60;
+let pomoTimerInterval = null;
+let pomoIsRunning = false;
+
+function formatTime(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function togglePomodoro() {
+    const btn = document.getElementById('pomoStartBtn');
+    if (pomoIsRunning) {
+        clearInterval(pomoTimerInterval);
+        pomoIsRunning = false;
+        btn.textContent = 'Hervat Timer';
+    } else {
+        pomoIsRunning = true;
+        btn.textContent = 'Pauzeer Timer';
+        pomoTimerInterval = setInterval(() => {
+            if (pomoSecondsLeft > 0) {
+                pomoSecondsLeft--;
+                document.getElementById('pomodoroDisplay').textContent = formatTime(pomoSecondsLeft);
+            } else {
+                clearInterval(pomoTimerInterval);
+                pomoIsRunning = false;
+                btn.textContent = 'Start Timer';
+                studyStreak++;
+                addXP(50);
+                updateStreakUI();
+                showModal('Focus-sessie voltooid! 🎉', `Geweldig gedaan! Je studie-streak staat nu op ${studyStreak} dagen (+50 XP).`, 'fa-solid fa-fire');
+            }
+        }, 1000);
+    }
+}
+
+function resetPomodoro() {
+    clearInterval(pomoTimerInterval);
+    pomoIsRunning = false;
+    pomoSecondsLeft = 25 * 60;
+    document.getElementById('pomodoroDisplay').textContent = formatTime(pomoSecondsLeft);
+    document.getElementById('pomoStartBtn').textContent = 'Start Timer';
+}
+
+// =====================================================================
+// 8. AI WISKUNDE TUTOR CHAT
+// =====================================================================
+function openTutorModal() {
+    document.getElementById('tutor-modal').classList.remove('hidden');
+    setTimeout(() => document.getElementById('tutor-input')?.focus(), 80);
+}
+
+function closeTutorModal() {
+    document.getElementById('tutor-modal').classList.add('hidden');
+}
+
+function clearTutorChat() {
+    const box = document.getElementById('tutor-messages');
+    if (!box) return;
+    box.innerHTML = `
+        <div class="flex items-start gap-3 max-w-2xl">
+            <div class="w-8 h-8 rounded-xl bg-fiowis-primary/20 border border-fiowis-primary/40 flex items-center justify-center text-indigo-300 text-xs shrink-0 mt-1">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+            </div>
+            <div class="bg-white/5 border border-white/10 rounded-2xl rounded-tl-none p-4 text-sm text-gray-200 leading-relaxed">
+                Gesprek gewist! Stel gerust een nieuwe wiskundevraag.
+            </div>
+        </div>`;
+}
+
+function handleQuickAsk(e) {
+    e.preventDefault();
+    const input = document.getElementById('dashboard-quick-input');
+    const q = (input?.value || '').trim();
+    if (!q) { openTutorModal(); return; }
+    input.value = '';
+    openTutorModal();
+    sendSuggestedQuestion(q);
+}
+
+function sendSuggestedQuestion(text) {
+    appendChatBubble('user', text);
+    setTimeout(() => {
+        const reply = generateSmartMathTutorReply(text);
+        appendChatBubble('ai', reply);
+    }, 320);
+}
+
+function handleTutorSubmit(e) {
+    e.preventDefault();
+    const input = document.getElementById('tutor-input');
+    const text = (input?.value || '').trim();
+    if (!text) return;
+    input.value = '';
+    sendSuggestedQuestion(text);
+}
+
+function appendChatBubble(sender, htmlText) {
+    const box = document.getElementById('tutor-messages');
+    if (!box) return;
+
+    const wrap = document.createElement('div');
+    if (sender === 'user') {
+        wrap.className = "flex justify-end";
+        wrap.innerHTML = `<div class="bg-fiowis-primary text-white rounded-2xl rounded-tr-none px-4 py-3 text-sm max-w-xl shadow-lg">${htmlText}</div>`;
+    } else {
+        wrap.className = "flex items-start gap-3 max-w-2xl";
+        wrap.innerHTML = `
+            <div class="w-8 h-8 rounded-xl bg-fiowis-primary/20 border border-fiowis-primary/40 flex items-center justify-center text-indigo-300 text-xs shrink-0 mt-1">
+                <i class="fa-solid fa-robot"></i>
+            </div>
+            <div class="bg-white/5 border border-white/10 rounded-2xl rounded-tl-none p-4 text-sm text-gray-200 leading-relaxed space-y-2">${htmlText}</div>`;
+    }
+    box.appendChild(wrap);
+    box.scrollTop = box.scrollHeight;
+}
+
+// Hulpfuncties voor de Fiowis Wiskunde Tutor
+function tutorFmt(num) {
+    if (!isFinite(num)) return String(num);
+    if (Math.abs(num) < 1e-12) return "0";
+    const rounded = Number(num.toFixed(6));
+    return String(rounded).replace('.', ',');
+}
+
+function tutorGcd(a, b) {
+    a = Math.abs(Math.round(a));
+    b = Math.abs(Math.round(b));
+    while (b !== 0) { const t = b; b = a % b; a = t; }
+    return a || 1;
+}
+
+function tutorSimplifyFrac(num, den) {
+    if (den === 0) return "ongedefinieerd (delen door 0 kan niet)";
+    if (num === 0) return "0";
+    const sign = (num < 0) !== (den < 0) ? -1 : 1;
+    const g = tutorGcd(num, den);
+    const n = (Math.abs(num) / g) * sign;
+    const d = Math.abs(den) / g;
+    return d === 1 ? `${n}` : `${n}/${d}`;
+}
+
+function tutorEvalSafe(expr) {
+    try {
+        let s = String(expr)
+            .toLowerCase()
+            .replace(/,/g, '.')
+            .replace(/×/g, '*')
+            .replace(/÷/g, '/')
+            .replace(/:/g, '/')
+            .replace(/−/g, '-')
+            .replace(/π/g, 'Math.PI')
+            .replace(/\bpi\b/g, 'Math.PI')
+            .replace(/\be\b/g, 'Math.E')
+            .replace(/√\s*\(([^)]+)\)/g, 'Math.sqrt($1)')
+            .replace(/√\s*(\d+(?:\.\d+)?)/g, 'Math.sqrt($1)')
+            .replace(/\^/g, '**')
+            .replace(/(\d+(?:\.\d+)?)\s*\(/g, '$1*(')
+            .replace(/\)\s*(\d+(?:\.\d+)?)/g, ')*$1')
+            .replace(/\)\s*\(/g, ')*(')
+            .replace(/\bsin\s*\(([^)]+)\)/g, 'Math.sin(($1)*Math.PI/180)')
+            .replace(/\bcos\s*\(([^)]+)\)/g, 'Math.cos(($1)*Math.PI/180)')
+            .replace(/\btan\s*\(([^)]+)\)/g, 'Math.tan(($1)*Math.PI/180)')
+            .replace(/\b(sqrt|abs|log|ln)\b/g, (m) => m === 'ln' ? 'Math.log' : `Math.${m}`);
+
+        if (!/^[0-9+\-*/().\sMathPIEsqrtabslog]+$/.test(s)) return null;
+        const val = Function(`"use strict"; return (${s});`)();
+        return (typeof val === 'number' && isFinite(val)) ? val : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+function isMathematicalQuestion(text) {
+    const q = text.toLowerCase().trim();
+    if (!q) return false;
+
+    const mathKeywords = [
+        'wiskunde', 'rekenen', 'bereken', 'los op', 'oplossen', 'herleid', 'herleiden',
+        'vereenvoudig', 'ontbind', 'factoriseer', 'vergelijking', 'formule', 'balansmethode',
+        'abc-formule', 'abc formule', 'discriminant', 'kwadratisch', 'kwadraat', 'wortel',
+        'macht', 'machten', 'exponent', 'logaritme', 'wetenschappelijke notatie',
+        'breuk', 'breuken', 'teller', 'noemer', 'procent', 'percentage', 'korting',
+        'toename', 'afname', 'btw', 'groeifactor', 'verhouding', 'verhoudingstabel',
+        'pythagoras', 'driehoek', 'vierhoek', 'vierkant', 'rechthoek', 'parallellogram',
+        'ruit', 'trapezium', 'cirkel', 'straal', 'diameter', 'omtrek', 'oppervlakte',
+        'inhoud', 'volume', 'kubus', 'balk', 'cilinder', 'bol', 'kegel', 'piramide',
+        'prisma', 'hoek', 'hoeken', 'hoekensom', 'graden', 'bissectrice', 'middelloodlijn',
+        'hoogtelijn', 'symmetrie', 'symmetrieas', 'coördinaat', 'coördinaten', 'assenstelsel',
+        'grafiek', 'parabool', 'hyperbool', 'lineair', 'hellingsgetal', 'richtingscoëfficiënt',
+        'snijpunt', 'nulpunt', 'top', 'asymptoot', 'sinus', 'cosinus', 'tangens',
+        'sin', 'cos', 'tan', 'goniometrie', 'soscastoa', 'radialen',
+        'statistiek', 'gemiddelde', 'mediaan', 'modus', 'spreidingsbreedte', 'kwartiel',
+        'boxplot', 'cirkeldiagram', 'sectorhoek', 'frequentie', 'kans', 'kansrekening',
+        'combinatie', 'permutatie', 'faculteit', 'afgeleide', 'differentiëren', 'integraal',
+        'integreren', 'primitieve', 'limiet', 'vector', 'matrix', 'priemgetal', 'priemgetallen',
+        'ggd', 'kgv', 'deelbaar', 'rest', 'som', 'verschil', 'product', 'quotiënt',
+        'optellen', 'aftrekken', 'vermenigvuldigen', 'delen', 'x', 'y', 'f(x)', 'g(x)',
+        'π', 'pi', '√', '²', '³', '∠', '△', '∫', '∑', '∞', '±', '≈', '≠', '≤', '≥',
+        'cm²', 'cm³', 'm²', 'm³', 'hectare', 'ha', 'km/u', 'm/s', 'liter'
+    ];
+
+    for (const kw of mathKeywords) {
+        if (kw.length <= 2 && /^[a-z]+$/.test(kw)) {
+            const re = new RegExp(`\\b${kw}\\b`, 'i');
+            if (re.test(q)) return true;
+        } else if (q.includes(kw)) {
+            return true;
+        }
+    }
+
+    // Bevat een wiskundige uitdrukking zoals 3+5, 12*4, 2x=10, 15%, etc.
+    if (/\d\s*[+\-*/×÷^=<>%]\s*\d/.test(q)) return true;
+    if (/\d+\s*[a-z]\b/.test(q)) return true;
+    if (/[a-z]\s*\^\s*\d+/.test(q)) return true;
+
+    return false;
+}
+
+function generateSmartMathTutorReply(question) {
+    const NON_MATH_REPLY = "Sorry hier kan ik je niet bij helpen. Kon gerust terug als je een wiskunde vraag hebt! Ik sta klaar om te helpen!";
+
+    if (!isMathematicalQuestion(question)) {
+        return NON_MATH_REPLY;
+    }
+
+    const raw = question.trim();
+    const q = raw.toLowerCase();
+    const norm = q
+        .replace(/,/g, '.')
+        .replace(/×/g, '*')
+        .replace(/÷/g, '/')
+        .replace(/−/g, '-')
+        .replace(/²/g, '^2')
+        .replace(/³/g, '^3');
+
+    // -----------------------------------------------------------------
+    // 1. KWADRATISCHE VERGELIJKING: ax^2 + bx + c = 0 (of = d)
+    // -----------------------------------------------------------------
+    const quadMatch = norm.replace(/\s+/g, '').match(/^([+-]?\d*\.?\d*)x\^2([+-]\d+\.?\d*)x([+-]\d+\.?\d*)=([+-]?\d+\.?\d*)$/);
+    if (quadMatch) {
+        const aStr = quadMatch[1];
+        const a = (aStr === '' || aStr === '+') ? 1 : (aStr === '-' ? -1 : parseFloat(aStr));
+        const b = parseFloat(quadMatch[2]);
+        const cOrig = parseFloat(quadMatch[3]);
+        const rhs = parseFloat(quadMatch[4]);
+        const c = cOrig - rhs;
+
+        if (a !== 0) {
+            const D = b * b - 4 * a * c;
+            let html = `<p>Laten we de kwadratische vergelijking oplossen met de <strong>abc-formule</strong>:</p>`;
+            if (rhs !== 0) {
+                html += `<p><strong>Stap 1 (herleiden op 0):</strong> Haal ${tutorFmt(rhs)} naar links:<br><code>${tutorFmt(a)}x² ${b >= 0 ? '+ ' + tutorFmt(b) : '− ' + tutorFmt(Math.abs(b))}x ${c >= 0 ? '+ ' + tutorFmt(c) : '− ' + tutorFmt(Math.abs(c))} = 0</code></p>`;
+            }
+            html += `<p><strong>Gegevens:</strong> <code>a = ${tutorFmt(a)}</code>, <code>b = ${tutorFmt(b)}</code>, <code>c = ${tutorFmt(c)}</code></p>`;
+            html += `<p><strong>Discriminant (D = b² − 4ac):</strong><br><code>D = (${tutorFmt(b)})² − 4 · ${tutorFmt(a)} · ${tutorFmt(c)} = <strong>${tutorFmt(D)}</strong></code></p>`;
+
+            if (D < 0) {
+                html += `<p>Omdat <strong>D &lt; 0</strong> heeft deze vergelijking <strong>geen oplossingen</strong>.</p>`;
+            } else if (D === 0) {
+                const x = -b / (2 * a);
+                html += `<p>Omdat <strong>D = 0</strong> is er <strong>1 oplossing</strong>:<br><code>x = −b / (2a) = ${tutorFmt(-b)} / ${tutorFmt(2 * a)} = <strong>${tutorFmt(x)}</strong></code></p>`;
+            } else {
+                const sqrtD = Math.sqrt(D);
+                const x1 = (-b - sqrtD) / (2 * a);
+                const x2 = (-b + sqrtD) / (2 * a);
+                html += `<p>Omdat <strong>D &gt; 0</strong> zijn er <strong>2 oplossingen</strong>:<br>
+                <code>x₁ = (${tutorFmt(-b)} − √${tutorFmt(D)}) / ${tutorFmt(2 * a)} = <strong>${tutorFmt(x1)}</strong></code><br>
+                <code>x₂ = (${tutorFmt(-b)} + √${tutorFmt(D)}) / ${tutorFmt(2 * a)} = <strong>${tutorFmt(x2)}</strong></code></p>`;
+            }
+            return html;
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // 2. LINEAIRE VERGELIJKING MET HAAKJES: bijv. 3(x + 4) = 27
+    // -----------------------------------------------------------------
+    const parenEqMatch = norm.replace(/\s+/g, '').match(/^([+-]?\d+\.?\d*)\(([+-]?\d*\.?\d*)x([+-]\d+\.?\d*)\)=([+-]?\d+\.?\d*)$/);
+    if (parenEqMatch) {
+        const k = parseFloat(parenEqMatch[1]);
+        const mStr = parenEqMatch[2];
+        const m = (mStr === '' || mStr === '+') ? 1 : (mStr === '-' ? -1 : parseFloat(mStr));
+        const n = parseFloat(parenEqMatch[3]);
+        const rhs = parseFloat(parenEqMatch[4]);
+        const a = k * m;
+        const b = k * n;
+        const x = (rhs - b) / a;
+        return `
+            <p>We lossen deze vergelijking met haakjes stap voor stap op:</p>
+            <p><strong>Stap 1 (haakjes wegwerken):</strong><br>
+            <code>${tutorFmt(k)} · ${tutorFmt(m)}x + ${tutorFmt(k)} · (${tutorFmt(n)}) = ${tutorFmt(rhs)}</code><br>
+            <code>${tutorFmt(a)}x ${b >= 0 ? '+ ' + tutorFmt(b) : '− ' + tutorFmt(Math.abs(b))} = ${tutorFmt(rhs)}</code></p>
+            <p><strong>Stap 2 (balansmethode):</strong><br>
+            <code>${tutorFmt(a)}x = ${tutorFmt(rhs - b)}</code><br>
+            <code>x = ${tutorFmt(rhs - b)} / ${tutorFmt(a)} = <strong>${tutorFmt(x)}</strong></code></p>`;
+    }
+
+    // -----------------------------------------------------------------
+    // 3. LINEAIRE VERGELIJKING: ax + b = cx + d  OF  ax + b = c
+    // -----------------------------------------------------------------
+    const cleanEq = norm
+        .replace(/los\s*op\s*:?/g, '')
+        .replace(/wat\s*is\s*/g, '')
+        .replace(/\?/g, '')
+        .replace(/\s+/g, '');
+
+    if (cleanEq.includes('=') && cleanEq.includes('x') && !cleanEq.includes('^')) {
+        const sides = cleanEq.split('=');
+        if (sides.length === 2 && sides[0] && sides[1]) {
+            const parseSide = (sideStr) => {
+                const tokens = sideStr.replace(/-/g, '+-').split('+').filter(Boolean);
+                let xCoef = 0;
+                let constant = 0;
+                for (const tok of tokens) {
+                    if (tok.endsWith('x')) {
+                        const cPart = tok.slice(0, -1);
+                        if (cPart === '' || cPart === '+') xCoef += 1;
+                        else if (cPart === '-') xCoef -= 1;
+                        else if (!isNaN(parseFloat(cPart))) xCoef += parseFloat(cPart);
+                        else return null;
+                    } else if (!isNaN(parseFloat(tok))) {
+                        constant += parseFloat(tok);
+                    } else {
+                        return null;
+                    }
+                }
+                return { xCoef, constant };
+            };
+
+            const left = parseSide(sides[0]);
+            const right = parseSide(sides[1]);
+            if (left && right) {
+                const netX = left.xCoef - right.xCoef;
+                const netConst = right.constant - left.constant;
+                let html = `<p>Laten we deze vergelijking stap voor stap oplossen met de <strong>balansmethode</strong>:</p>`;
+                if (right.xCoef !== 0) {
+                    html += `<p><strong>Stap 1 (alle x-termen naar links):</strong><br>
+                    <code>${tutorFmt(netX)}x ${left.constant >= 0 ? '+ ' + tutorFmt(left.constant) : '− ' + tutorFmt(Math.abs(left.constant))} = ${tutorFmt(right.constant)}</code></p>`;
+                }
+                html += `<p><strong>${right.xCoef !== 0 ? 'Stap 2' : 'Stap 1'} (losse getallen naar rechts):</strong><br>
+                <code>${tutorFmt(netX)}x = ${tutorFmt(netConst)}</code></p>`;
+
+                if (netX === 0) {
+                    html += netConst === 0
+                        ? `<p>Elke waarde van <code>x</code> klopt (oneindig veel oplossingen).</p>`
+                        : `<p>Dit kan niet kloppen, dus er is <strong>geen oplossing</strong>.</p>`;
+                } else {
+                    const ans = netConst / netX;
+                    html += `<p><strong>${right.xCoef !== 0 ? 'Stap 3' : 'Stap 2'} (delen door ${tutorFmt(netX)}):</strong><br>
+                    <code>x = ${tutorFmt(netConst)} / ${tutorFmt(netX)} = <strong>${tutorFmt(ans)}</strong></code></p>`;
+                }
+                return html;
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // 4. HAAKJES WEGWERKEN: (x + a)(x + b) of k(ax + b)
+    // -----------------------------------------------------------------
+    const foilMatch = norm.replace(/\s+/g, '').match(/\(([a-z])([+-]\d+\.?\d*)\)\(\1([+-]\d+\.?\d*)\)/);
+    if (foilMatch) {
+        const v = foilMatch[1];
+        const p = parseFloat(foilMatch[2]);
+        const r = parseFloat(foilMatch[3]);
+        const mid = p + r;
+        const last = p * r;
+        const midStr = mid === 0 ? '' : (mid > 0 ? ` + ${tutorFmt(mid)}${v}` : ` − ${tutorFmt(Math.abs(mid))}${v}`);
+        const lastStr = last === 0 ? '' : (last > 0 ? ` + ${tutorFmt(last)}` : ` − ${tutorFmt(Math.abs(last))}`);
+        return `
+            <p>We werken de dubbele haakjes weg met de <strong>papegaaienbek</strong>:</p>
+            <p><strong>Stap 1:</strong> Vermenigvuldig elke term uit het eerste paar met elke term uit het tweede paar:<br>
+            <code>${v}·${v} + ${v}·(${tutorFmt(r)}) + (${tutorFmt(p)})·${v} + (${tutorFmt(p)})·(${tutorFmt(r)})</code></p>
+            <p><strong>Stap 2:</strong> Neem de gelijksoortige termen samen:<br>
+            <code><strong>${v}²${midStr}${lastStr}</strong></code></p>`;
+    }
+
+    const singleDistMatch = norm.replace(/\s+/g, '').match(/([+-]?\d+\.?\d*)\(([+-]?\d*\.?\d*)([a-z])([+-]\d+\.?\d*)\)/);
+    if (singleDistMatch && !norm.includes('=')) {
+        const k = parseFloat(singleDistMatch[1]);
+        const mStr = singleDistMatch[2];
+        const m = (mStr === '' || mStr === '+') ? 1 : (mStr === '-' ? -1 : parseFloat(mStr));
+        const v = singleDistMatch[3];
+        const n = parseFloat(singleDistMatch[4]);
+        const resA = k * m;
+        const resB = k * n;
+        return `
+            <p>We werken de haakjes weg door <strong>${tutorFmt(k)}</strong> met elke term binnen de haakjes te vermenigvuldigen:</p>
+            <p><strong>Stap 1:</strong> <code>${tutorFmt(k)} · ${tutorFmt(m)}${v} + ${tutorFmt(k)} · (${tutorFmt(n)})</code></p>
+            <p><strong>Uitkomst:</strong> <code><strong>${tutorFmt(resA)}${v} ${resB >= 0 ? '+ ' + tutorFmt(resB) : '− ' + tutorFmt(Math.abs(resB))}</strong></code></p>`;
+    }
+
+    // -----------------------------------------------------------------
+    // 5. PROCENTEN, KORTING, TOENAME/AFNAME & OUDE PRIJS
+    // -----------------------------------------------------------------
+    const pctOfMatch = norm.match(/(\d+(?:\.\d+)?)\s*%\s*van\s*(\d+(?:\.\d+)?)/);
+    if (pctOfMatch) {
+        const pct = parseFloat(pctOfMatch[1]);
+        const total = parseFloat(pctOfMatch[2]);
+        const factor = pct / 100;
+        const ans = factor * total;
+        return `
+            <p>Zo bereken je <strong>${tutorFmt(pct)}% van ${tutorFmt(total)}</strong>:</p>
+            <p><strong>Stap 1:</strong> Zet het percentage om in een decimaal getal door te delen door 100:<br>
+            <code>${tutorFmt(pct)} ÷ 100 = ${tutorFmt(factor)}</code></p>
+            <p><strong>Stap 2:</strong> Vermenigvuldig met ${tutorFmt(total)}:<br>
+            <code>${tutorFmt(factor)} × ${tutorFmt(total)} = <strong>${tutorFmt(ans)}</strong></code></p>`;
+    }
+
+    const discountMatch = norm.match(/(\d+(?:\.\d+)?).*?(\d+(?:\.\d+)?)\s*%\s*korting/);
+    if (discountMatch) {
+        const price = parseFloat(discountMatch[1]);
+        const pct = parseFloat(discountMatch[2]);
+        const factor = (100 - pct) / 100;
+        const newPrice = price * factor;
+        return `
+            <p>Zo bereken je de nieuwe prijs na <strong>${tutorFmt(pct)}% korting</strong> op <strong>${tutorFmt(price)}</strong>:</p>
+            <p><strong>Stap 1:</strong> Je betaalt nog <code>100% − ${tutorFmt(pct)}% = ${tutorFmt(100 - pct)}%</code> (factor <code>${tutorFmt(factor)}</code>).</p>
+            <p><strong>Stap 2:</strong> <code>${tutorFmt(factor)} × ${tutorFmt(price)} = <strong>${tutorFmt(newPrice)}</strong></code></p>`;
+    }
+
+    const changeMatch = norm.match(/van\s*(\d+(?:\.\d+)?)\s*naar\s*(\d+(?:\.\d+)?)/);
+    if (changeMatch) {
+        const oud = parseFloat(changeMatch[1]);
+        const nieuw = parseFloat(changeMatch[2]);
+        if (oud !== 0) {
+            const diff = nieuw - oud;
+            const pct = (diff / oud) * 100;
+            const label = diff >= 0 ? 'toename' : 'afname';
+            return `
+                <p>We berekenen de procentuele <strong>${label}</strong> van <strong>${tutorFmt(oud)}</strong> naar <strong>${tutorFmt(nieuw)}</strong>:</p>
+                <p><strong>Formule:</strong> <code>(nieuw − oud) ÷ oud × 100%</code></p>
+                <p><strong>Stap 1:</strong> Verschil: <code>${tutorFmt(nieuw)} − ${tutorFmt(oud)} = ${tutorFmt(diff)}</code></p>
+                <p><strong>Stap 2:</strong> <code>(${tutorFmt(diff)} ÷ ${tutorFmt(oud)}) × 100% = <strong>${tutorFmt(Math.abs(pct))}% ${label}</strong></code></p>`;
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // 6. BREUKEN REKENEN (bijv. 2/3 + 1/4, 3/5 * 2/7, 3/4 : 1/2)
+    // -----------------------------------------------------------------
+    const fracMatch = norm.match(/(-?\d+)\s*\/\s*(\d+)\s*([+\-*/:])\s*(-?\d+)\s*\/\s*(\d+)/);
+    if (fracMatch) {
+        const n1 = parseInt(fracMatch[1], 10);
+        const d1 = parseInt(fracMatch[2], 10);
+        const op = fracMatch[3];
+        const n2 = parseInt(fracMatch[4], 10);
+        const d2 = parseInt(fracMatch[5], 10);
+
+        if (d1 === 0 || d2 === 0) return `<p>Delen door 0 is niet mogelijk in de wiskunde!</p>`;
+
+        if (op === '+' || op === '-') {
+            const commonDen = d1 * d2;
+            const a1 = n1 * d2;
+            const a2 = n2 * d1;
+            const resNum = op === '+' ? a1 + a2 : a1 - a2;
+            return `
+                <p>We gaan de breuken <strong>${n1}/${d1} ${op} ${n2}/${d2}</strong> gelijknamig maken:</p>
+                <p><strong>Stap 1 (gelijknamig maken):</strong><br>
+                <code>${n1}/${d1} = ${a1}/${commonDen}</code> en <code>${n2}/${d2} = ${a2}/${commonDen}</code></p>
+                <p><strong>Stap 2 (tellers ${op === '+' ? 'optellen' : 'aftrekken'} en vereenvoudigen):</strong><br>
+                <code>${resNum}/${commonDen} = <strong>${tutorSimplifyFrac(resNum, commonDen)}</strong></code></p>`;
+        }
+        if (op === '*') {
+            const resNum = n1 * n2;
+            const resDen = d1 * d2;
+            return `
+                <p>Bij breuken vermenigvuldigen doe je <strong>teller × teller</strong> en <strong>noemer × noemer</strong>:</p>
+                <p><code>(${n1} × ${n2}) / (${d1} × ${d2}) = ${resNum}/${resDen} = <strong>${tutorSimplifyFrac(resNum, resDen)}</strong></code></p>`;
+        }
+        if (op === '/' || op === ':') {
+            const resNum = n1 * d2;
+            const resDen = d1 * n2;
+            return `
+                <p><strong>Delen door een breuk is vermenigvuldigen met het omgekeerde:</strong></p>
+                <p><code>${n1}/${d1} ÷ ${n2}/${d2} = ${n1}/${d1} × ${d2}/${n2} = ${resNum}/${resDen} = <strong>${tutorSimplifyFrac(resNum, resDen)}</strong></code></p>`;
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // 7. STATISTIEK: GEMIDDELDE, MEDIAAN & MODUS VAN EEN GETALLENRIJ
+    // -----------------------------------------------------------------
+    if (q.includes('gemiddelde') || q.includes('mediaan') || q.includes('modus')) {
+        const nums = (norm.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+        if (nums.length >= 2) {
+            const sorted = [...nums].sort((a, b) => a - b);
+            const sum = nums.reduce((acc, v) => acc + v, 0);
+            const mean = sum / nums.length;
+            const mid = Math.floor(sorted.length / 2);
+            const median = sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+
+            const freq = {};
+            let maxF = 0;
+            sorted.forEach(n => { freq[n] = (freq[n] || 0) + 1; if (freq[n] > maxF) maxF = freq[n]; });
+            const modes = maxF > 1 ? Object.keys(freq).filter(k => freq[k] === maxF).map(Number) : [];
+
+            return `
+                <p>Analyse van de getallenrij: <code>${nums.map(tutorFmt).join(' ; ')}</code></p>
+                <p><strong>1. Gemiddelde:</strong> Som ÷ aantal = <code>${tutorFmt(sum)} ÷ ${nums.length} = <strong>${tutorFmt(mean)}</strong></code></p>
+                <p><strong>2. Mediaan (middelste getal op volgorde):</strong><br>
+                Volgorde: <code>${sorted.map(tutorFmt).join(' ; ')}</code> → <strong>${tutorFmt(median)}</strong></p>
+                <p><strong>3. Modus (meest voorkomend):</strong> <strong>${modes.length ? modes.map(tutorFmt).join(' en ') : 'Geen modus (alle getallen komen even vaak voor)'}</strong></p>`;
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // 8. DIRECTE REKENSOMMEN, WORTELS, MACHTEN & GONIOMETRIE (sin/cos/tan)
+    // -----------------------------------------------------------------
+    const strippedMathExpr = norm
+        .replace(/wat\s*is\s*/g, '')
+        .replace(/bereken\s*:?\s*/g, '')
+        .replace(/hoeveel\s*is\s*/g, '')
+        .replace(/reken\s*uit\s*:?\s*/g, '')
+        .replace(/=\s*\??/g, '')
+        .replace(/\?/g, '')
+        .trim();
+
+    if (strippedMathExpr && !strippedMathExpr.includes('x') && !strippedMathExpr.includes('y')) {
+        const evalResult = tutorEvalSafe(strippedMathExpr);
+        if (evalResult !== null) {
+            return `
+                <p>Hier is de berekening van <strong>${raw.replace(/\?/g, '').trim()}</strong>:</p>
+                <p><strong>Uitkomst:</strong> <code><strong>${tutorFmt(evalResult)}</strong></code></p>
+                <p class="text-xs text-gray-400">Let op: bij <code>sin</code>, <code>cos</code> en <code>tan</code> rekent de tutor automatisch in <strong>graden</strong>.</p>`;
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // 9. THEMA-UITLEG VOOR ALLE OVERIGE WISKUNDE-ONDERWERPEN
+    // -----------------------------------------------------------------
+    if (q.includes('pythagoras')) {
+        return `
+            <p>De <strong>Stelling van Pythagoras</strong> gebruik je in een <em>rechthoekige driehoek</em>:</p>
+            <p><code>a² + b² = c²</code> (waarbij <strong>c</strong> altijd de schuine/langste zijde tegenover de rechte hoek is).</p>
+            <p><strong>Voorbeeld:</strong> Als <code>a = 3</code> en <code>b = 4</code>:<br>
+            1. <code>3² + 4² = 9 + 16 = 25</code><br>
+            2. <code>c = √25 = 5</code></p>`;
+    }
+
+    if (q.includes('abc') || q.includes('discriminant')) {
+        return `
+            <p>Met de <strong>abc-formule</strong> los je elke kwadratische vergelijking <code>ax² + bx + c = 0</code> op:</p>
+            <p><strong>Stap 1:</strong> Bereken de discriminant: <code>D = b² − 4ac</code></p>
+            <p><strong>Stap 2:</strong> Bereken de oplossingen:<br>
+            • Als <code>D &gt; 0</code>: <code>x = (−b ± √D) / (2a)</code> (2 oplossingen)<br>
+            • Als <code>D = 0</code>: <code>x = −b / (2a)</code> (1 oplossing)<br>
+            • Als <code>D &lt; 0</code>: geen oplossingen</p>`;
+    }
+
+    if (q.includes('sin') || q.includes('cos') || q.includes('tan') || q.includes('soscastoa') || q.includes('goniometrie')) {
+        return `
+            <p>In een <strong>rechthoekige driehoek</strong> gebruik je het ezelsbruggetje <strong>SOS CASTOA</strong>:</p>
+            <p>• <strong>SOS:</strong> <code>sin(hoek) = Overstaande rechthoekszijde / Schuine zijde</code><br>
+            • <strong>CAS:</strong> <code>cos(hoek) = Aanliggende rechthoekszijde / Schuine zijde</code><br>
+            • <strong>TOA:</strong> <code>tan(hoek) = Overstaande rechthoekszijde / Aanliggende rechthoekszijde</code></p>`;
+    }
+
+    if (q.includes('afgeleide') || q.includes('differenti')) {
+        return `
+            <p>Bij <strong>differentiëren</strong> (de afgeleide <code>f'(x)</code> bepalen) gebruik je de machtsregel:</p>
+            <p>Als <code>f(x) = a · xⁿ</code>, dan is <code>f'(x) = a · n · xⁿ⁻¹</code>. Een los getal (constante) wordt <code>0</code>.</p>
+            <p><strong>Voorbeeld:</strong> Bij <code>f(x) = 3x² + 5x − 7</code> is <code>f'(x) = 6x + 5</code>.</p>`;
+    }
+
+    if (q.includes('integraal') || q.includes('integreren') || q.includes('primitieve')) {
+        return `
+            <p>Bij <strong>integreren / primitiveren</strong> (<code>F(x)</code> zoeken) doe je het omgekeerde van differentiëren:</p>
+            <p>De primitieve van <code>f(x) = xⁿ</code> is <code>F(x) = (1 / (n + 1)) · xⁿ⁺¹ + C</code> (voor <code>n ≠ −1</code>).</p>`;
+    }
+
+    if (q.includes('oppervlakte') || q.includes('omtrek') || q.includes('inhoud') || q.includes('cirkel') || q.includes('driehoek')) {
+        return `
+            <p>Hier zijn de belangrijkste <strong>meetkunde-formules</strong> op een rij:</p>
+            <p>• <strong>Driehoek:</strong> <code>Oppervlakte = 0,5 × zijde × bijbehorende hoogte</code><br>
+            • <strong>Parallellogram:</strong> <code>Oppervlakte = zijde × bijbehorende hoogte</code><br>
+            • <strong>Cirkel:</strong> <code>Omtrek = 2 · π · r</code> en <code>Oppervlakte = π · r²</code><br>
+            • <strong>Balk / Cilinder:</strong> <code>Inhoud = oppervlakte grondvlak × hoogte</code></p>`;
+    }
+
+    return `
+        <p>Goede wiskundevraag! Met dit <strong>3-stappenplan</strong> los je hem direct op:</p>
+        <p><strong>1. Noteer wat gegeven is:</strong> Schrijf alle getallen, variabelen, hoeken of formules uit de opgave overzichtelijk onder elkaar.</p>
+        <p><strong>2. Kies de juiste oplosmethode:</strong><br>
+        • Vergelijking oplossen → <em>balansmethode</em> of <em>abc-formule</em><br>
+        • Rechthoekige driehoek → <em>Pythagoras (a² + b² = c²)</em> of <em>SOS CASTOA</em><br>
+        • Procenten → <em>groeifactor</em> of <em>verhoudingstabel</em></p>
+        <p><strong>3. Reken uit &amp; controleer:</strong> Vul je gevonden antwoord terug in de oorspronkelijke som om te checken of het klopt. Typ gerust je exacte som (bijv. <code>2x^2 - 5x - 3 = 0</code> of <code>3/4 + 2/5</code>), dan reken ik hem direct voor je uit!</p>`;
+}
+
+// =====================================================================
+// 9. GEHEIM KUIKENTJE (EASTER EGG & PIEP-TELLER)
+// =====================================================================
+let lastChickSpotIndex = -1;
+
+function randomizeChickPosition() {
+    const chickBtn = document.getElementById('secretChickBtn');
+    const dashboardSection = document.getElementById('view-dashboard');
+    if (!chickBtn || !dashboardSection) return;
+
+    // Zoek alle 4 hoofdkaarten op het dashboard
+    const cardsGrid = dashboardSection.querySelector('.grid');
+    if (!cardsGrid) return;
+    const cards = Array.from(cardsGrid.children);
+
+    // Kies een willekeurige kaart en hoek/positie (niet 2x achter elkaar dezelfde)
+    const spots = [
+        { cardIndex: 0, classes: 'absolute -top-4 right-5 z-0' },
+        { cardIndex: 0, classes: 'absolute -top-4 left-6 z-0' },
+        { cardIndex: 1, classes: 'absolute -top-4 right-5 z-0' },
+        { cardIndex: 1, classes: 'absolute -top-4 left-6 z-0' },
+        { cardIndex: 2, classes: 'absolute -top-4 right-5 z-0' },
+        { cardIndex: 2, classes: 'absolute -top-4 left-6 z-0' },
+        { cardIndex: 3, classes: 'absolute -top-4 right-4 z-0' },
+        { cardIndex: 3, classes: 'absolute -top-4 left-6 z-0' }
+    ];
+
+    let chosenIndex;
+    do {
+        chosenIndex = Math.floor(Math.random() * spots.length);
+    } while (chosenIndex === lastChickSpotIndex && spots.length > 1);
+    lastChickSpotIndex = chosenIndex;
+
+    const spot = spots[chosenIndex];
+    const targetCard = cards[spot.cardIndex];
+    if (!targetCard) return;
+
+    // Zorg dat de doelkaart 'relative' heeft zodat het kuikentje erboven kan uitpiepen
+    targetCard.classList.add('relative');
+
+    // Verplaats het kuikentje naar de nieuwe kaart en hoek
+    chickBtn.className = `${spot.classes} w-10 h-10 flex items-center justify-center rounded-full focus:outline-none cursor-pointer opacity-85 hover:opacity-100 transition-opacity`;
+    targetCard.prepend(chickBtn);
+}
+
+const CHICK_BONUS_QUESTIONS = [
+    {
+        id: 'h1_1',
+        paragraph: '§ 1.1 Symmetrie & Vlakke figuren',
+        illustration: `<svg class="w-40 h-28" viewBox="0 0 180 120" fill="none"><rect x="45" y="25" width="90" height="70" rx="4" fill="#1e293b" stroke="#8172f8" stroke-width="2.5"/><line x1="90" y1="12" x2="90" y2="108" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 4"/><line x1="30" y1="60" x2="150" y2="60" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 4"/></svg>`,
+        question: 'Hoeveel symmetrieassen heeft een gewone rechthoek (die geen vierkant is)?',
+        type: 'mc',
+        options: ['1 symmetrieas', '2 symmetrieassen', '4 symmetrieassen', 'Oneindig veel'],
+        correctIndex: 1,
+        explanation: 'Een rechthoek heeft precies 2 symmetrieassen: één verticaal door het midden en één horizontaal door het midden.'
+    },
+    {
+        id: 'h1_2',
+        paragraph: '§ 1.2 Hoeken in driehoeken',
+        illustration: `<svg class="w-44 h-28" viewBox="0 0 190 120" fill="none"><polygon points="30,98 160,98 108,24" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5"/><text x="48" y="92" fill="#e2e8f0" font-size="11" font-weight="bold">52°</text><text x="132" y="92" fill="#e2e8f0" font-size="11" font-weight="bold">68°</text><text x="103" y="46" fill="#fbbf24" font-size="12" font-weight="bold">?</text></svg>`,
+        question: 'In driehoek ABC is ∠A = 52° en ∠B = 68°. Hoeveel graden is ∠C?',
+        type: 'input',
+        placeholder: 'Antwoord in graden...',
+        unit: '°',
+        acceptedAnswers: ['60', '60°'],
+        explanation: 'De hoekensom van een driehoek is 180°. Dus ∠C = 180° − 52° − 68° = 60°.'
+    },
+    {
+        id: 'h1_3',
+        paragraph: '§ 1.6 Hoeken in vierhoeken',
+        illustration: `<svg class="w-44 h-28" viewBox="0 0 190 120" fill="none"><polygon points="40,95 145,95 162,32 58,28" fill="#1e293b" stroke="#34d399" stroke-width="2.5"/><text x="50" y="88" fill="#e2e8f0" font-size="11" font-weight="bold">110°</text><text x="122" y="88" fill="#e2e8f0" font-size="11" font-weight="bold">75°</text><text x="132" y="47" fill="#e2e8f0" font-size="11" font-weight="bold">95°</text><text x="64" y="45" fill="#fbbf24" font-size="12" font-weight="bold">?</text></svg>`,
+        question: 'In vierhoek PQRS zijn drie hoeken 110°, 75° en 95°. Hoeveel graden is de vierde hoek?',
+        type: 'input',
+        placeholder: 'Aantal graden...',
+        unit: '°',
+        acceptedAnswers: ['80', '80°'],
+        explanation: 'De hoekensom van een vierhoek is 360°. Dus 360° − 110° − 75° − 95° = 80°.'
+    }
+];
+
+let chickState = {
+    piepCount: 0,
+    championUnlocked: false,
+    currentQuestion: null,
+    selectedMcIndex: null,
+    attemptsOnCurrent: 0,
+    completedOnCurrent: false
+};
+
+function updatePiepCounterUI(animate = false) {
+    const countText = document.getElementById('piepCountText');
+    const piepBadge = document.getElementById('piepHeaderBadge');
+    const secretBadge = document.getElementById('secretTitleHeaderBadge');
+
+    if (countText) countText.textContent = String(chickState.piepCount);
+    if (animate && piepBadge) {
+        piepBadge.classList.remove('piep-badge-pop');
+        void piepBadge.offsetWidth;
+        piepBadge.classList.add('piep-badge-pop');
+    }
+    if (chickState.championUnlocked && secretBadge) {
+        secretBadge.classList.remove('hidden');
+        secretBadge.classList.add('flex');
+    }
+}
+
+function handlePiepBadgeClick() {
+    openChickBonusModal();
+    if (!chickState.currentQuestion || chickState.completedOnCurrent) loadRandomChickQuestion();
+}
+
+function triggerSecretChick(event) {
+    if (event) event.stopPropagation();
+    const overlay = document.getElementById('chickJumpOverlay');
+    const sprite = document.getElementById('chickJumpSprite');
+    if (overlay && sprite) {
+        overlay.classList.remove('hidden');
+        sprite.classList.remove('animate-chick-pop');
+        void sprite.offsetWidth;
+        sprite.classList.add('animate-chick-pop');
+    }
+    setTimeout(() => {
+        if (overlay) overlay.classList.add('hidden');
+        randomizeChickPosition(); // Verstop het kuikentje op een nieuwe plek!
+        openChickBonusModal();
+        if (!chickState.currentQuestion || chickState.completedOnCurrent) loadRandomChickQuestion();
+    }, 680);
+}
+
+function openChickBonusModal() {
+    document.getElementById('chickBonusModal').classList.remove('hidden');
+    if (!chickState.currentQuestion) loadRandomChickQuestion();
+}
+
+function closeChickBonusModal() {
+    document.getElementById('chickBonusModal').classList.add('hidden');
+}
+
+function loadRandomChickQuestion() {
+    const others = CHICK_BONUS_QUESTIONS.filter(q => !chickState.currentQuestion || q.id !== chickState.currentQuestion.id);
+    const chosen = others[Math.floor(Math.random() * others.length)];
+
+    chickState.currentQuestion = chosen;
+    chickState.selectedMcIndex = null;
+    chickState.attemptsOnCurrent = 0;
+    chickState.completedOnCurrent = false;
+
+    document.getElementById('bonusParagraphBadge').textContent = chosen.paragraph;
+    document.getElementById('bonusIllustrationContainer').innerHTML = chosen.illustration;
+    document.getElementById('bonusQuestionText').textContent = chosen.question;
+    document.getElementById('bonusFeedbackBox').classList.add('hidden');
+    document.getElementById('bonusCompletedIndicator').classList.add('hidden');
+
+    const checkBtn = document.getElementById('checkBonusBtn');
+    checkBtn.disabled = false;
+    checkBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+
+    const answerArea = document.getElementById('bonusAnswerArea');
+    if (chosen.type === 'mc') {
+        answerArea.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${chosen.options.map((opt, idx) => `
+            <button type="button" onclick="selectChickMcOption(${idx})" id="chickMcOpt_${idx}" class="chick-mc-btn text-left px-3.5 py-2.5 rounded-xl border border-white/15 bg-white/5 hover:border-fiowis-primary text-xs sm:text-sm font-medium text-gray-200 transition flex items-center space-x-2">
+                <span class="w-5 h-5 rounded-full bg-white/10 text-[11px] font-bold flex items-center justify-center shrink-0">${String.fromCharCode(65 + idx)}</span>
+                <span>${opt}</span>
+            </button>`).join('')}</div>`;
+    } else {
+        answerArea.innerHTML = `
+            <div class="flex items-center space-x-2">
+                <input type="text" id="bonusTextInput" onkeydown="if(event.key==='Enter') checkChickBonusAnswer()" placeholder="${chosen.placeholder}" class="flex-1 bg-black/50 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-fiowis-primary">
+                <span class="px-3 py-2.5 rounded-xl bg-white/10 text-gray-300 text-xs font-bold">${chosen.unit}</span>
+            </div>`;
+    }
+}
+
+function selectChickMcOption(idx) {
+    if (chickState.completedOnCurrent) return;
+    chickState.selectedMcIndex = idx;
+    document.querySelectorAll('.chick-mc-btn').forEach((btn, i) => {
+        btn.classList.toggle('border-fiowis-primary', i === idx);
+        btn.classList.toggle('bg-fiowis-primary/20', i === idx);
+    });
+}
+
+function spawnChickConfetti() {
+    const container = document.getElementById('chickConfettiContainer');
+    if (!container) return;
+    container.innerHTML = '';
+    const colors = ['#facc15', '#8172f8', '#10b981', '#38bdf8', '#fb7185'];
+    for (let i = 0; i < 24; i++) {
+        const piece = document.createElement('span');
+        piece.className = 'confetti-piece';
+        piece.style.left = `${Math.random() * 94 + 3}%`;
+        piece.style.top = `${Math.random() * 14}%`;
+        piece.style.backgroundColor = colors[i % colors.length];
+        piece.style.animationDelay = `${Math.random() * 0.25}s`;
+        container.appendChild(piece);
+    }
+}
+
+function checkChickBonusAnswer() {
+    const q = chickState.currentQuestion;
+    if (!q || chickState.completedOnCurrent) return;
+
+    let isCorrect = false;
+    if (q.type === 'mc') {
+        if (chickState.selectedMcIndex === null) return;
+        isCorrect = chickState.selectedMcIndex === q.correctIndex;
+    } else {
+        const input = document.getElementById('bonusTextInput');
+        const val = (input?.value || '').trim().toLowerCase().replace(/\s+/g, '');
+        if (!val) return;
+        isCorrect = q.acceptedAnswers.map(a => a.toLowerCase().replace(/\s+/g, '')).includes(val);
+    }
+
+    chickState.attemptsOnCurrent++;
+    const feedbackBox = document.getElementById('bonusFeedbackBox');
+    feedbackBox.classList.remove('hidden', 'bg-emerald-500/15', 'border-emerald-400/40', 'text-emerald-200', 'bg-rose-500/15', 'border-rose-400/40', 'text-rose-200');
+
+    if (isCorrect) {
+        chickState.completedOnCurrent = true;
+        const firstTry = chickState.attemptsOnCurrent === 1;
+        addXP(firstTry ? 30 : 15);
+
+        if (firstTry) {
+            chickState.piepCount++;
+            if (!chickState.championUnlocked) {
+                chickState.championUnlocked = true;
+                document.getElementById('secretChampionRewardBox').classList.remove('hidden');
+            }
+            updatePiepCounterUI(true);
+        }
+
+        spawnChickConfetti();
+        feedbackBox.classList.add('bg-emerald-500/15', 'border-emerald-400/40', 'text-emerald-200');
+        feedbackBox.innerHTML = `<div class="font-bold">🎉 Piep-piep! Helemaal goed!</div><div>${q.explanation}</div>`;
+
+        document.getElementById('bonusCompletedIndicator').classList.remove('hidden');
+        document.getElementById('bonusCompletedIndicator').classList.add('flex');
+        const checkBtn = document.getElementById('checkBonusBtn');
+        checkBtn.disabled = true;
+        checkBtn.classList.add('opacity-50', 'cursor-not-allowed');
+    } else {
+        feedbackBox.classList.add('bg-rose-500/15', 'border-rose-400/40', 'text-rose-200');
+        feedbackBox.innerHTML = `<div class="font-bold">🐥 Piep... nog niet helemaal!</div><div>Probeer het nog eens!</div>`;
+    }
+}
+
+// =====================================================================
+// 10. INITIALISATIE BIJ OPSTARTEN
+// =====================================================================
+window.addEventListener('resize', () => {
+    if (currentView === 'tools') {
+        if (currentToolTab === 'passer') resizeCompassCanvas();
+        if (currentToolTab === 'graph') drawGraph();
+    }
+    if (currentView === '3d') resize3DScene();
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadPracticeQuestion();
+    solveABC();
+    solvePythagoras();
+    updatePointsUI();
+    updateWalletAndShopUI();
+    setupCompassEvents();
+    updateCompassCalculations();
+    updateStreakUI();
+    updatePiepCounterUI(false);
+    randomizeChickPosition(); // Zet het kuikentje bij opstarten op een willekeurige plek
+});
