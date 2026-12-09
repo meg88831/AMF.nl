@@ -2,7 +2,7 @@
 
 ## Klantwens
 [Wie is de klant en wat wil die kunnen doen?]
-Meneer... Wiskunde docent
+Meneer... Wiskunde docent extern 
 Keuze uit verschillende keuze wiskunde boeken en verschillende school niveaus
 
 ## Hoofdissues
