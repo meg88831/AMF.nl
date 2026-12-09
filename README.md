@@ -29,7 +29,8 @@ De app geeft nu de mogelijkheid om leerlingen extra te laten oefenen met verschi
 
 De verbeterde versie van K werkt noch niet altijd. De puntenaantal bij de game gaat namelijk soms noch terug naar nul als je één fout maakt wat niet de bedoeling is. 
 
-Link naar document van code van  app E (https://docs.google.com/document/d/1-NDb8Sd3o9DxnSVEwxlfqjJ9X-oLzEXCvoq4W2fAqgc/edit?tab=t.0)
+Link naar document van code van  app E 
+(https://docs.google.com/document/d/1-NDb8Sd3o9DxnSVEwxlfqjJ9X-oLzEXCvoq4W2fAqgc/edit?tab=t.0)
 
 De app link was niet meer te vinden en daarom deze compensatie. 
 
