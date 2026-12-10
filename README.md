@@ -13,8 +13,7 @@ Keuze uit verschillende keuze wiskunde boeken en verschillende school niveaus
 
 ## Zo gebruik je het
 1. [Waar begin je?](https://meg88831.github.io/Fiowis/)
-(<img src="blob:chrome-untrusted://media-app/b5c4dfa6-3df1-49a5-95f6-01ab0a22b991" alt="Screenshot 2026-12-03 15.11.55.png"/><img width="1363" height="750" alt="image" src="https://github.com/user-attachments/assets/4dd4872d-5b4e-4126-838a-0e6bdd6227d2" />
-)
+(<img width="1363" height="750" alt="image" src="https://github.com/user-attachments/assets/4dd4872d-5b4e-4126-838a-0e6bdd6227d2" />)
 klik op de aangewezen knop
 
 3. [Wat doe je en wat zie je daarna?]
