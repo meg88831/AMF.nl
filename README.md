@@ -13,11 +13,11 @@ Keuze uit verschillende keuze wiskunde boeken en verschillende school niveaus
 
 ## Zo gebruik je het
 1. [Waar begin je?](https://meg88831.github.io/Fiowis/)
-(<img width="1363" height="750" alt="image" src="https://github.com/user-attachments/assets/4dd4872d-5b4e-4126-838a-0e6bdd6227d2" />)
+<img width="1363" height="750" alt="image" src="https://github.com/user-attachments/assets/4dd4872d-5b4e-4126-838a-0e6bdd6227d2" />
 klik op de aangewezen knop
 
 3. [Wat doe je en wat zie je daarna?]
-(<img src="blob:chrome-untrusted://media-app/2e11cd13-245f-475d-8ce8-91d357ff596e" alt="Screenshot 2026-12-03 15.14.05.png"/><img width="1363" height="750" alt="image" src="https://github.com/user-attachments/assets/48c65c1b-478c-4fa2-82d3-1cd7583ea0b4" />)
+<img width="1363" height="750" alt="image" src="https://github.com/user-attachments/assets/48c65c1b-478c-4fa2-82d3-1cd7583ea0b4" />
 Je klit op de aangewezen knop en kiest een van de functies
 
 Verwijzing I naar J
