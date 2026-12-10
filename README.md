@@ -40,8 +40,6 @@ De app link was niet meer te vinden en daarom deze compensatie.
 
 
 ## Code en demo
-- [Broncode](https://drive.google.com/drive/folders/1813_Cbf50z03RaoXhuUN22JVngyxyAVB)
-- [Broncode](https://drive.google.com/drive/folders/1813_Cbf50z03RaoXhuUN22JVngyxyAVB)
-- [Broncode](https://drive.google.com/drive/folders/1813_Cbf50z03RaoXhuUN22JVngyxyAVB)
+- [Broncode](https://github.com/meg88831/AMF.nl)
 - [Open de demo](https://meg88831.github.io/AMF.nl/#landing-features)
   
