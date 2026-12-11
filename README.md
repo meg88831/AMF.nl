@@ -19,7 +19,7 @@ klik op de aangewezen knop
 3. [Wat doe je en wat zie je daarna?]
 <img width="1363" height="750" alt="image" src="https://github.com/user-attachments/assets/48c65c1b-478c-4fa2-82d3-1cd7583ea0b4" />
 
-Je klit op de aangewezen knop en kiest een van de functies
+Je klit op één van de aangewezen knop en kunt beginnen met het oefenen wiskunde door middel van opdrachten of het gebruiken van de handige tools bij de opdrachten. 
 
 Extra opdrachten
 <img width="1361" height="767" alt="image" src="https://github.com/user-attachments/assets/44ef9a39-1213-45fe-a601-0503b61e5911" />
