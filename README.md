@@ -45,6 +45,7 @@ Druk op 'Start metro runner om het spel te beginnen'.
 Bestuur je poppetje door de pijltjes op je toetsenbord
 Na twee maal het spel gedaan te hebben ga je weer verder met je opdrachten. 
 
+
 3D & Folmules
 <img width="1361" height="767" alt="image" src="https://github.com/user-attachments/assets/3ae5774b-6948-4970-8122-9c99ad1bcf91" />
 
