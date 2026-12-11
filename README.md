@@ -32,6 +32,8 @@ Gamen
 
 Hier kan je kiezen tussen verschillende hoofdstukken van één boek
 
+<img width="1364" height="767" alt="image" src="https://github.com/user-attachments/assets/c4fc9868-6d0a-40d6-8c75-0a30dce7c6af" />
+
 3D & Folmules
 <img width="1361" height="767" alt="image" src="https://github.com/user-attachments/assets/3ae5774b-6948-4970-8122-9c99ad1bcf91" />
 
