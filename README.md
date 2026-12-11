@@ -12,13 +12,30 @@ Keuze uit verschillende wiskunde boeken en verschillende school niveaus
 - [M) Uitleg en samenwerking](https://github.com/meg88831/AMF.nl/issues/20)
 
 ## Zo gebruik je het
-1. [Waar begin je?](https://meg88831.github.io/Fiowis/)
+1. [Waar begin je?](https://meg88831.github.io/AMF.nl/)
 <img width="1363" height="750" alt="image" src="https://github.com/user-attachments/assets/4dd4872d-5b4e-4126-838a-0e6bdd6227d2" />
 klik op de aangewezen knop
 
 3. [Wat doe je en wat zie je daarna?]
 <img width="1363" height="750" alt="image" src="https://github.com/user-attachments/assets/48c65c1b-478c-4fa2-82d3-1cd7583ea0b4" />
+
 Je klit op de aangewezen knop en kiest een van de functies
+
+Extra opdrachten
+<img width="1361" height="767" alt="image" src="https://github.com/user-attachments/assets/44ef9a39-1213-45fe-a601-0503b61e5911" />
+
+Wiskunde tools
+<img width="1361" height="767" alt="image" src="https://github.com/user-attachments/assets/ceb8ea9c-096b-420f-9a0d-918a95c69a3f" />
+
+Gamen
+<img width="1361" height="767" alt="image" src="https://github.com/user-attachments/assets/00ca1a90-fb60-40c5-b34f-f17cde84f85c" />
+
+Hier kan je kiezen tussen verschillende hoofdstukken van één boek
+
+3D & Folmules
+<img width="1361" height="767" alt="image" src="https://github.com/user-attachments/assets/3ae5774b-6948-4970-8122-9c99ad1bcf91" />
+
+
 
 Verwijzing I naar J
 
@@ -41,5 +58,5 @@ De app link was niet meer te vinden en daarom deze compensatie.
 
 ## Code en demo
 - [Broncode](https://github.com/meg88831/AMF.nl)
-- [Open de demo](https://meg88831.github.io/AMF.nl/#landing-features)
+- [Open de demo](https://meg88831.github.io/AMF.nl/)
   
