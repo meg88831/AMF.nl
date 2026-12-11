@@ -35,7 +35,7 @@ Hier kan je kiezen tussen verschillende hoofdstukken van één boek
 3D & Folmules
 <img width="1361" height="767" alt="image" src="https://github.com/user-attachments/assets/3ae5774b-6948-4970-8122-9c99ad1bcf91" />
 
-Met al deze verschillende funties in de app kun je oefenen met je vaardigheden 
+Met al deze verschillende funties in de app kun je oefenen met je wiskundige vaardigheden. 
 
 Verwijzing I naar J
 
