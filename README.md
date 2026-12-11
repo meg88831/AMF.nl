@@ -38,8 +38,12 @@ Je hebt een hoofdstuk gekozen en  kan beginnen met oefennen
 <img width="1364" height="767" alt="image" src="https://github.com/user-attachments/assets/a1361c9d-50d4-480c-b087-bbe7d0a51783" />
 Eenmaal tien punten behaald kan jehet spel metro runner gaan spelen.
 
+<img width="1364" height="767" alt="image" src="https://github.com/user-attachments/assets/391502be-37dc-4bf8-ac62-0e8b817809f5" />
+Druk op 'Start metro runner om het spel te beginnen.
+
 <img width="1364" height="767" alt="image" src="https://github.com/user-attachments/assets/09c06c58-3eea-4611-a644-2b1cdf58e885" />
 Bestuur je poppetje door de pijltjes op je toetsenbord
+Na twee maal het spel gedaan te hebben ga je weer verder met je opdrachten. 
 
 3D & Folmules
 <img width="1361" height="767" alt="image" src="https://github.com/user-attachments/assets/3ae5774b-6948-4970-8122-9c99ad1bcf91" />
