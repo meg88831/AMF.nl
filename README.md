@@ -33,6 +33,13 @@ Gamen
 Hier kan je kiezen tussen verschillende hoofdstukken van één boek
 
 <img width="1364" height="767" alt="image" src="https://github.com/user-attachments/assets/c4fc9868-6d0a-40d6-8c75-0a30dce7c6af" />
+Je hebt een hoofdstuk gekozen en  kan beginnen met oefennen
+
+<img width="1364" height="767" alt="image" src="https://github.com/user-attachments/assets/a1361c9d-50d4-480c-b087-bbe7d0a51783" />
+Eenmaal tien punten behaald kan jehet spel metro runner gaan spelen.
+
+<img width="1364" height="767" alt="image" src="https://github.com/user-attachments/assets/09c06c58-3eea-4611-a644-2b1cdf58e885" />
+Bestuur je poppetje door de pijltjes op je toetsenbord
 
 3D & Folmules
 <img width="1361" height="767" alt="image" src="https://github.com/user-attachments/assets/3ae5774b-6948-4970-8122-9c99ad1bcf91" />
